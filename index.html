@@ -1,0 +1,4068 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kalkulačka</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #2c3542;
+    }
+    /* Kalkulačka je kontejner: písmo a rozvržení uvnitř se řídí její velikostí (cqh, cqw,
+       @container kalk (orientation …)), ne velikostí okna. Na mobilu a tabletu je přes celou
+       obrazovku, na počítači uprostřed v okně jako aplikace (viz konec stylů). */
+    .kalkulacka {
+      container: kalk / size;
+      height: 100vh;
+      height: 100dvh;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .displej {
+      position: relative;
+      flex: 0 0 22%;
+      padding: 10px 24px;
+      border-radius: 12px;
+      background: #d9e4d0;
+      color: #1e2530;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: space-between;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .priklad {
+      max-width: calc(100% - 2 * min(7cqh, 12cqw));
+      margin-right: min(7cqh, 12cqw);
+      overflow: hidden;
+      min-height: 1.2em;
+      font-size: min(4cqh, 4cqw);
+      color: #5b6a58;
+    }
+    .priklad.zmensit {
+      animation: zmensit 0.25s ease-out;
+    }
+    @keyframes zmensit {
+      from { font-size: min(10cqh, 9cqw); color: #1e2530; }
+    }
+    .vysledek {
+      font-size: min(10cqh, 9cqw);
+    }
+    .vysledek.chyba {
+      font-size: min(6cqh, 6cqw);
+      color: #b03a37;
+    }
+    /* zlomky: čitatel nad jmenovatelem, mezi nimi zlomková čára */
+    body.zlomky .displej { flex-basis: 30%; }
+    .zl {
+      display: inline-flex;
+      flex-direction: column;
+      vertical-align: middle;
+      margin: 0 0.1em;
+      font-size: 0.62em;
+      line-height: 1.15;
+      text-align: center;
+    }
+    .priklad .zl { font-size: 0.8em; }
+    .zl > span { padding: 0 0.15em; }
+    .zl > span:first-child { border-bottom: 0.07em solid currentColor; }
+    /* jmenovatel, který se teprve bude psát */
+    .zl > span:empty::before {
+      content: '';
+      display: inline-block;
+      width: 0.55em;
+      height: 0.8em;
+      border: 0.06em dashed #5b6a58;
+      border-radius: 0.1em;
+      vertical-align: middle;
+    }
+    .desetinne {
+      margin-left: 0.4em;
+      font-size: 0.45em;
+      color: #5b6a58;
+    }
+    /* vysoká čísla: seznam od bilionu po Rayovo číslo, pod výsledkem jeho název */
+    .velka-cisla,
+    .nazev-cisla { display: none; }
+    body.vysoka .displej { flex-basis: 56%; justify-content: flex-start; }
+    body.vysoka .velka-cisla {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      margin: min(7cqh, 12cqw) 0 6px; /* pod ikonami historie a kalkulačky */
+      padding: 4px 6px 4px 0;
+      overflow-y: auto;
+      border-top: 1px solid rgba(0, 0, 0, 0.12);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+      white-space: normal;
+      font-size: min(2.6cqh, 4.2cqw);
+      color: #3d4a3a;
+    }
+    .velka-cisla button {
+      flex: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 0.25em 0.4em;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+    }
+    .velka-cisla button:hover { background: rgba(0, 0, 0, 0.06); }
+    .velka-cisla button:active { transform: none; }
+    .velka-cisla button.aktualni { background: #c5d3bb; }
+    /* každý řádek umí obojí, ukáže se jen zvolený zápis */
+    body.slovy .velka-cisla .cisly-cast,
+    body:not(.slovy) .velka-cisla .slovy-cast { display: none; }
+    .velka-cisla .cisly-cast small { overflow-wrap: anywhere; }
+    .velka-cisla small {
+      display: block;
+      font-size: 0.75em;
+      color: #5b6a58;
+    }
+    .velka-cisla .zvlastni b { color: #b0601c; }
+    /* příklad je hned nad výsledkem (pod sebou), seznam nad nimi */
+    body.vysoka .velka-cisla { order: 1; }
+    body.vysoka .priklad {
+      order: 2;
+      max-width: 100%;
+      margin: auto 0 0;
+    }
+    body.vysoka .vysledek { order: 3; }
+    body.vysoka .nazev-cisla { order: 4; }
+    body.vysoka .tlacitka button { font-size: min(5.5cqh, 7cqw); }
+    @container kalk (orientation: landscape) {
+      body.vysoka .displej { flex-basis: 50%; }
+      body.vysoka .vysledek { font-size: min(8cqh, 7cqw); }
+    }
+    /* slovy: pod číslem je napsané celé slovy (dlouhé se zalomí) */
+    body.vysoka.slovy .nazev-cisla {
+      display: block;
+      max-width: 100%;
+      min-height: 1.3em;
+      max-height: 5.2em;
+      overflow: hidden;
+      white-space: normal;
+      text-align: right;
+      line-height: 1.3;
+      font-size: min(3.2cqh, 4.6cqw);
+      color: #3d4a3a;
+    }
+    /* písemné počítání: čtverečkovaný sešit, číslice pod sebou */
+    .pisemne { display: none; }
+    /* celý displej je čtverečkovaný papír; velikost a posun čtverečků nastaví skript podle tabulky,
+       aby číslice seděly přesně ve čtverečcích */
+    body.pisemna .displej {
+      flex-basis: 52%;
+      background-color: #fbfcf7;
+      background-image:
+        linear-gradient(to right, #c3d3de 1px, transparent 1px),
+        linear-gradient(to bottom, #c3d3de 1px, transparent 1px);
+      background-size: var(--ctverecek, 40px 40px);
+      background-position: var(--ctverecek-x, 0px) var(--ctverecek-y, 0px);
+    }
+    body.pisemna .priklad,
+    body.pisemna .vysledek { display: none; }
+    body.pisemna .pisemne {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      margin-top: min(7cqh, 12cqw); /* pod ikonami historie a kalkulačky */
+      overflow: auto;
+      font-size: min(6.5cqh, 9cqw);
+      white-space: normal;
+    }
+    /* margin: auto vycentruje, a když je sešit větší, nic neuteče nahoru ani doleva */
+    .pisemne-obsah {
+      flex: none;
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    body.pisemna .tlacitka button { font-size: min(5.5cqh, 7cqw); }
+    /* faktoriál: nahoře „5!“, pod tím rozpis „= 5 × 4 × 3 × 2 × 1“ a výsledek */
+    /* pozor: třída displeje se nesmí jmenovat jako třída body („faktorial“), jinak by se skryla celá stránka */
+    .faktorial-displej { display: none; }
+    body.faktorial .priklad,
+    body.faktorial .vysledek { display: none; }
+    body.faktorial .displej { flex-basis: 45%; }
+    body.faktorial .faktorial-displej {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: flex-end;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      margin-top: min(7cqh, 12cqw); /* pod ikonami historie a kalkulačky */
+      gap: 0.4cqh;
+      text-align: right;
+      white-space: normal;
+    }
+    .fakt-cislo { font-size: min(9cqh, 13cqw); line-height: 1.1; }
+    .fakt-rozpis {
+      font-size: min(3.6cqh, 5.4cqw);
+      color: #3d4a3a;
+      overflow-wrap: anywhere;
+    }
+    .fakt-vysledek {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-width: 100%;
+      overflow-y: auto;
+      overflow-wrap: anywhere;
+      line-height: 1.15;
+      font-weight: 700;
+      color: #1d5f3a;
+    }
+    .fakt-vysledek.velky { font-size: min(7cqh, 10cqw); }
+    .fakt-vysledek.stredni { font-size: min(4.2cqh, 6cqw); }
+    .fakt-vysledek.maly { font-size: min(2.8cqh, 4.2cqw); }
+    .fakt-poznamka {
+      font-size: min(2.4cqh, 3.8cqw);
+      color: #5b6b58;
+    }
+    .fakt-poznamka.chyba { color: #b03a37; }
+    /* úlohy: chat přes celou výšku, klávesnice kalkulačky se schová (píše se klávesnicí telefonu) */
+    .ulohy-chat { display: none; }
+    body.ulohy .klavesnice,
+    body.ulohy .priklad,
+    body.ulohy .vysledek { display: none; }
+    body.ulohy .displej { flex: 1 1 0; min-height: 0; }
+    body.ulohy .ulohy-chat {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      margin-top: min(7cqh, 12cqw); /* pod ikonami historie a kalkulačky */
+      gap: 10px;
+      white-space: normal;
+    }
+    .ulohy-zpravy {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 2px;
+    }
+    .zprava {
+      max-width: 85%;
+      padding: 10px 14px;
+      border-radius: 16px;
+      font-size: min(2.8cqh, 4.6cqw);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .zprava.ja {
+      align-self: flex-end;
+      background: #e8913a;
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .zprava.pocitac {
+      align-self: flex-start;
+      background: #fbfcf7;
+      color: #1e2530;
+      border-bottom-left-radius: 4px;
+    }
+    .zprava.pise { display: flex; gap: 5px; padding: 14px 16px; }
+    .zprava.pise span {
+      width: 0.45em;
+      height: 0.45em;
+      border-radius: 50%;
+      background: #8a978a;
+      animation: pise 1s infinite ease-in-out;
+    }
+    .zprava.pise span:nth-child(2) { animation-delay: 0.15s; }
+    .zprava.pise span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes pise {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+      30% { transform: translateY(-0.3em); opacity: 1; }
+    }
+    /* tlačítka zůstanou dole, když se políčko s dlouhým textem roztáhne do více řádků */
+    .ulohy-form { display: flex; align-items: flex-end; gap: 8px; }
+    .ulohy-form textarea {
+      flex: 1;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 12px 16px;
+      border: 1px solid #b8c6ad;
+      border-radius: 20px;
+      background: #fff;
+      color: #1e2530;
+      font: inherit;
+      font-size: min(2.8cqh, 4.6cqw);
+      line-height: 1.35;
+      resize: none;
+      overflow-y: hidden;
+      overflow-wrap: anywhere;
+    }
+    .ulohy-form textarea:focus { outline: 2px solid #e8913a; outline-offset: 0; }
+    .ulohy-form button {
+      flex: none;
+      width: max(42px, min(7cqh, 13cqw));
+      height: max(42px, min(7cqh, 13cqw));
+      border-radius: 50%;
+      font-size: min(3cqh, 5cqw);
+    }
+    .ulohy-form .odeslat-ulohu { background: #e8913a; }
+    .ulohy-form .odeslat-ulohu:hover { background: #f0a457; }
+    .ulohy-form .smazat-chat { background: #c0504d; display: flex; align-items: center; justify-content: center; }
+    .ulohy-form .smazat-chat:hover { background: #d4625f; }
+    .ulohy-form .smazat-chat svg { width: 50%; height: 50%; }
+    /* faktoriál se počítá z jednoho celého čísla: operace, %, ± a čárka tu nejdou */
+    body.faktorial .tlacitka :is([data-operace], #procenta, #znamenko, #carka) {
+      opacity: 0.3;
+      pointer-events: none;
+    }
+    .sesit {
+      border-collapse: collapse;
+      border-spacing: 0;
+      color: #1e2530;
+    }
+    /* čtverečky kreslí pozadí displeje, buňky jsou průhledné a stejně velké */
+    .sesit td {
+      position: relative;
+      width: 1.25em;
+      min-width: 1.25em;
+      max-width: 1.25em;
+      height: 1.25em;
+      padding: 0;
+      border: none;
+      text-align: center;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    /* desetinná čárka sedí na hraně čtverečku za jednotkami, jako v sešitě */
+    .sesit .carka {
+      position: absolute;
+      right: -0.14em;
+      bottom: -0.02em;
+      font-weight: 700;
+      line-height: 1;
+      z-index: 1;
+    }
+    .sesit td.doplneno { color: #9aa59a; }
+    /* čára stínem, aby neposunula řádky mimo čtverečky */
+    .sesit tr.cara td, .sesit td.cara { box-shadow: inset 0 0.08em 0 #1e2530; }
+    .sesit tr.konecny td, .sesit td.konecny { font-weight: 700; color: #1d5f3a; }
+    .sesit td.znak { color: #c06a1c; font-weight: 700; }
+    .sesit td.podil { font-weight: 700; color: #1d5f3a; }
+    .sesit td.zbytek { color: #b03a37; font-weight: 700; }
+    .sesit .prenos {
+      font-size: 0.55em;
+      color: #c0504d;
+    }
+    .pisemne-poznamka {
+      margin-top: 0.35em;
+      font-size: 0.6em;
+      color: #3d4a3a;
+      text-align: center;
+    }
+    .pisemne-poznamka.chyba { color: #b03a37; }
+    #zlomkovaCara { display: none; }
+    body.zlomky #zlomkovaCara { display: block; }
+    body.zlomky #procenta { display: none; }
+    #zlomkovaCara svg {
+      height: 0.9em;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      vertical-align: middle;
+    }
+    /* převody měn */
+    .prevod-men {
+      display: none;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      margin-top: min(7cqh, 12cqw);
+      align-items: center;
+      gap: 20px;
+    }
+    body.prevod .displej { flex-basis: 36%; }
+    body.prevod .priklad,
+    body.prevod .vysledek { display: none; }
+    body.prevod .prevod-men { display: flex; }
+    .prohodit {
+      flex: 0 0 auto;
+      width: min(9cqh, 14cqw);
+      height: min(9cqh, 14cqw);
+      border-radius: 50%;
+      background: #c5d3bb;
+      color: #1e2530;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .prohodit:hover { background: #b6c6aa; }
+    .prohodit svg {
+      width: 60%;
+      height: 60%;
+      transition: transform 0.3s;
+    }
+    .mena-radky {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .mena-radek {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .mena {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      margin-left: -8px;
+      padding: 2px 8px;
+      border-radius: 8px;
+      background: transparent;
+      color: #5b6a58;
+      font-size: min(3.4cqh, 5cqw);
+      text-align: left;
+    }
+    .mena:hover { background: rgba(0, 0, 0, 0.07); }
+    .mena:active { transform: scale(0.97); }
+    .mena b::after { content: ' ▾'; font-size: 0.55em; vertical-align: middle; }
+    .mena small { font-size: 0.5em; }
+    .vyber-meny .nadpis {
+      padding: 2px 4px 8px;
+      color: #9aa8b8;
+      font-size: 14px;
+    }
+    .mena-castka {
+      min-width: 0;
+      overflow: hidden;
+      direction: rtl; /* dlouhé číslo se ořízne zleva, konec zůstane vidět */
+      font-size: min(8cqh, 8cqw);
+    }
+    .cil .mena-castka {
+      font-size: min(6cqh, 6cqw);
+      color: #3d4a3a;
+    }
+    .kurz-info {
+      text-align: right;
+      font-size: min(1.9cqh, 3cqw);
+      color: #5b6a58;
+      white-space: normal;
+    }
+    .kurz-info a { color: inherit; }
+
+    /* převody jednotek: jedna vybraná jednotka nahoře, pod ní výsledky ve všech ostatních */
+    /* displej je tak vysoký, aby se vešel seznam všech jednotek (--radku nastaví skript) */
+    body.jednotky .displej { flex-basis: min(calc(24% + var(--radku, 4) * 4.7%), 62%); }
+    body.prevod .tlacitka button { font-size: min(5.5cqh, 7cqw); }
+    body.jednotky .prohodit,
+    body.jednotky .mena-radek.cil,
+    body.jednotky .kurz-info { display: none; }
+    .vsechny-jednotky { display: none; }
+    body.jednotky .vsechny-jednotky {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: baseline;
+      column-gap: 14px;
+      row-gap: 2px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(0, 0, 0, 0.12);
+      /* u hodně jednotek se písmo zmenší, aby se seznam vešel do displeje */
+      font-size: min(3.2cqh, 4.6cqw, calc(26cqh / var(--radku, 4)));
+      color: #3d4a3a;
+    }
+    .vsechny-jednotky b { color: #5b6a58; }
+    .vsechny-jednotky small { color: #5b6a58; font-size: 0.6em; }
+    .vsechny-jednotky span {
+      min-width: 0;
+      overflow: hidden;
+      text-align: right;
+    }
+    /* na šířku jsou jednotky ve dvou sloupcích, aby displej nebyl moc vysoký */
+    @container kalk (orientation: landscape) {
+      body.jednotky .displej { flex-basis: calc(24% + var(--radku2, 2) * 5.4%); }
+      body.jednotky .vsechny-jednotky {
+        grid-template-columns: auto 1fr auto auto 1fr auto;
+        font-size: min(3.2cqh, 4.6cqw, calc(30cqh / var(--radku2, 2)));
+      }
+      body.jednotky .vsechny-jednotky :nth-child(6n + 4) { padding-left: 32px; }
+    }
+    .vybrat-menu {
+      display: none;
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      height: min(6cqh, 10cqw);
+      padding: 0 18px;
+      border-radius: 999px;
+      background: #c5d3bb;
+      color: #1e2530;
+      font-size: min(2.4cqh, 4cqw);
+      white-space: nowrap;
+    }
+    .vybrat-menu:hover { background: #b6c6aa; }
+    .vybrat-menu:active { transform: translateX(-50%) scale(0.95); }
+    body.prevod .vybrat-menu { display: block; }
+    .vyber-meny {
+      position: fixed;
+      z-index: 15;
+      display: none;
+      flex-direction: column;
+      padding: 8px;
+      border-radius: 12px;
+      background: #1e2530;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+    .vyber-meny.otevreny {
+      display: flex;
+      animation: vyjet 0.15s ease-out;
+    }
+    .vyber-meny input {
+      margin-bottom: 6px;
+      padding: 10px 12px;
+      border: 1px solid #3a4554;
+      border-radius: 8px;
+      background: #2c3542;
+      color: #fff;
+      font: inherit;
+      font-size: 16px;
+      outline: none;
+    }
+    .vyber-meny input:focus { border-color: #e8913a; }
+    .vyber-meny ul {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .vyber-meny li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .vyber-meny li:hover { background: #2c3542; }
+    .vyber-meny li .kod { color: #9aa8b8; }
+    .vyber-meny li.vybrana { color: #e8913a; }
+    .vyber-meny li.vybrana .kod { color: #e8913a; }
+    .vyber-meny li.nic { color: #9aa8b8; cursor: default; justify-content: center; }
+    .vyber-meny li.nic:hover { background: none; }
+
+    .indikatory {
+      position: absolute;
+      top: 10px;
+      left: calc(18px + min(7cqh, 12cqw));
+      height: min(7cqh, 12cqw);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: min(2.4cqh, 3.5cqw);
+      font-weight: 600;
+      color: #5b6a58;
+    }
+
+    /* tlačítka */
+    .klavesnice {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 12px;
+    }
+    .tlacitka {
+      flex: 4;
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .vedecka-tlacitka {
+      flex: 6;
+      min-width: 0;
+      min-height: 0;
+      display: none;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+    body.vedecka .vedecka-tlacitka { display: grid; }
+    body.vedecka .klavesnice { gap: 8px; }
+    body.vedecka .tlacitka { gap: 8px; }
+    body.vedecka .tlacitka button { font-size: min(5cqh, 4cqw); }
+    @container kalk (orientation: portrait) {
+      .klavesnice { flex-direction: column; }
+      body.vedecka .tlacitka,
+      body.vedecka .vedecka-tlacitka { flex: 1; }
+      body.vedecka .tlacitka button { font-size: min(3.6cqh, 7cqw); }
+    }
+    button {
+      min-width: 0;
+      padding: 0;
+      border: none;
+      border-radius: 12px;
+      background: #44505f;
+      color: #fff;
+      font-size: min(8cqh, 8cqw);
+      cursor: pointer;
+      transition: background 0.1s, transform 0.05s;
+    }
+    button:hover { background: #55637a; }
+    button:active { transform: scale(0.95); }
+    .operace { background: #e8913a; }
+    .operace:hover { background: #f0a457; }
+    .operace.aktivni { background: #fff; color: #e8913a; }
+    .rovna-se { background: #4caf7a; }
+    .rovna-se:hover { background: #5fc18c; }
+    .smazat { background: #c0504d; }
+    .smazat:hover { background: #d4625f; }
+    .funkce { background: #6b7a8f; }
+    .funkce:hover { background: #7d8ca2; }
+    .vedecke {
+      padding: 0;
+      border-radius: 10px;
+      background: #3a4452;
+      font-size: min(3.4cqh, 2.3cqw);
+      line-height: 1;
+    }
+    .vedecke:hover { background: #4a5566; }
+    .vedecke.aktivni { background: #fff; color: #2c3542; }
+    .vedecke.druha-funkce { color: #f0b37a; }
+    .vedecke sup, .vedecke sub { font-size: 0.6em; }
+    @container kalk (orientation: portrait) {
+      .vedecke { font-size: min(2.4cqh, 4.2cqw); }
+    }
+
+    /* ikonky na displeji */
+    .tlacitko-historie,
+    .ikona-kalkulacky {
+      position: absolute;
+      top: 10px;
+      width: min(7cqh, 12cqw);
+      height: min(7cqh, 12cqw);
+      padding: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: #5b6a58;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tlacitko-historie { left: 10px; }
+    .ikona-kalkulacky { right: 10px; }
+    .tlacitko-historie:hover,
+    .ikona-kalkulacky:hover { background: rgba(0, 0, 0, 0.08); }
+    .tlacitko-historie svg,
+    .ikona-kalkulacky svg { width: 70%; height: 70%; }
+
+    /* výběr režimu */
+    .menu-rezimu {
+      position: fixed;
+      min-width: 220px;
+      padding: 6px;
+      border-radius: 12px;
+      background: #1e2530;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 10;
+      transform-origin: top right;
+      max-height: calc(100vh - 70px); /* na nízké obrazovce se menu dá posunout */
+      overflow-y: auto;
+    }
+    .menu-rezimu.otevrene {
+      display: flex;
+      animation: vyjet 0.15s ease-out;
+    }
+    @keyframes vyjet {
+      from { opacity: 0; transform: scale(0.9) translateY(-8px); }
+    }
+    .menu-rezimu button {
+      height: auto;
+      padding: 14px 18px;
+      border-radius: 8px;
+      background: transparent;
+      font-size: min(3vh, 5vw);
+      text-align: left;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .menu-rezimu button:hover { background: #2c3542; }
+    .menu-rezimu button:active { transform: none; }
+    .menu-rezimu button.vybrany { color: #e8913a; }
+    .menu-rezimu button.vybrany::after { content: '✓'; }
+    .menu-rezimu button.podmenu::after { content: '›'; }
+    .menu-stranka { display: flex; flex-direction: column; gap: 2px; }
+    .menu-stranka[hidden] { display: none; }
+    .menu-rezimu button.zpet {
+      color: #9aa8b8;
+      font-size: min(2.6vh, 4.4vw);
+      border-bottom: 1px solid #3a4554;
+      border-radius: 8px 8px 0 0;
+    }
+    .oznameni {
+      position: fixed;
+      left: 50%;
+      bottom: 32px;
+      transform: translateX(-50%);
+      padding: 12px 20px;
+      border-radius: 10px;
+      background: #1e2530;
+      color: #fff;
+      font-size: min(2.6vh, 4.5vw);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 20;
+    }
+    .oznameni.viditelne { opacity: 1; }
+
+    /* historie */
+    .historie {
+      container: historie / size; /* písmo v historii podle velikosti panelu (cqh, cqw) */
+      position: fixed;
+      inset: 12px;
+      border-radius: 12px;
+      background: #1e2530;
+      color: #fff;
+      display: none;
+      flex-direction: column;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    }
+    .historie.otevrena { display: flex; }
+    .historie-hlavicka {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px 12px 24px;
+      border-bottom: 1px solid #3a4554;
+      font-size: min(4cqh, 6cqw);
+    }
+    .historie-hlavicka button {
+      width: 48px;
+      height: 48px;
+      font-size: 24px;
+      background: transparent;
+    }
+    .historie-hlavicka button:hover { background: #2c3542; }
+    .historie-seznam {
+      flex: 1;
+      overflow-y: auto;
+      margin: 0;
+      padding: 8px;
+      list-style: none;
+    }
+    .historie-seznam li {
+      padding: 12px 16px;
+      border-radius: 10px;
+      text-align: right;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .h-text { flex: 1; min-width: 0; }
+    .historie-seznam li:hover { background: #2c3542; }
+    .historie-seznam .h-priklad {
+      font-size: min(3cqh, 4.5cqw);
+      color: #9aa8b8;
+    }
+    .historie-seznam .h-vysledek {
+      font-size: min(5cqh, 7cqw);
+    }
+    .historie-seznam .prazdna {
+      cursor: default;
+      text-align: center;
+      color: #9aa8b8;
+      font-size: min(3cqh, 4.5cqw);
+      padding-top: 40px;
+    }
+    .historie-seznam .prazdna:hover { background: none; }
+    .historie-seznam .prazdna { justify-content: center; }
+    .smazat-historii {
+      margin: 8px 16px 16px;
+      height: 56px;
+      font-size: min(3cqh, 5cqw);
+    }
+
+    /* výběr v historii */
+    .historie-hlavicka .vpravo { display: flex; align-items: center; gap: 4px; }
+    .historie-hlavicka .text-tlacitko {
+      width: auto;
+      padding: 0 14px;
+      color: #e8913a;
+      font-size: min(2.6cqh, 4.4cqw);
+    }
+    .h-kolecko {
+      display: none;
+      flex: 0 0 auto;
+      width: 28px;
+      height: 28px;
+      border: 2px solid #9aa8b8;
+      border-radius: 50%;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .historie.vyber .h-kolecko { display: flex; }
+    .oznaceny .h-kolecko {
+      background: #e8913a;
+      border-color: #e8913a;
+    }
+    .oznaceny .h-kolecko::after { content: '✓'; }
+    .kos {
+      display: none;
+      margin: 8px 16px 16px;
+      height: 56px;
+      align-items: center;
+      justify-content: center;
+    }
+    .kos svg { width: 30px; height: 30px; }
+    .kos:disabled { opacity: 0.35; cursor: default; }
+    .historie.vyber .kos { display: flex; }
+    .historie.vyber .smazat-historii { display: none; }
+    .potvrzeni {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.5);
+    }
+    .potvrzeni.otevrene { display: flex; }
+    .potvrzeni-okno {
+      width: min(500px, calc(100% - 24px));
+      margin-bottom: 12px;
+      padding: 16px;
+      border-radius: 14px;
+      background: #2c3542;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      animation: vyjetZdola 0.2s ease-out;
+    }
+    @keyframes vyjetZdola {
+      from { transform: translateY(100%); opacity: 0; }
+    }
+    .potvrzeni-okno p {
+      margin: 4px 0 8px;
+      text-align: center;
+      color: #cfd8e3;
+      font-size: min(2.6vh, 4.4vw);
+    }
+    .potvrzeni-okno button {
+      height: 56px;
+      font-size: min(3vh, 5vw);
+    }
+    /* výběr zápisu vysokých čísel: slovy, nebo číslovkami */
+    .volby-zapisu {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .volby-zapisu button {
+      height: auto;
+      padding: 14px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .volby-zapisu small {
+      font-size: 0.55em;
+      color: #cfd8e3;
+    }
+    .volby-zapisu button.vybrany { box-shadow: inset 0 0 0 2px #e8913a; }
+
+    /* ---------- podle zařízení (mobil / tablet / počítač) ----------
+       Na čem se hraje, pozná skript v hlavičce a dá na <html> třídu zarizeni-mobil,
+       zarizeni-tablet nebo zarizeni-pocitac.
+       Mobil: kalkulačka přes celou obrazovku (výchozí styly výše).
+       Tablet: přes celou obrazovku; na šířku je kalkulačka uprostřed a jen tak široká,
+       aby tlačítka nebyla roztažená (vědecká zabere celou šířku).
+       Počítač: kalkulačka uprostřed okna s rozumnou velikostí místo roztažení přes celý
+       monitor. Vědecká je na šířku, aby vědecká tlačítka byla vedle číslic; písemná, úlohy
+       a vysoká čísla jsou o něco širší. Malé okno na počítači = jako mobil. */
+    html.zarizeni-tablet .kalkulacka { padding: 16px; gap: 14px; }
+    @media (orientation: landscape) {
+      html.zarizeni-tablet body {
+        --kalk-sirka: min(100vw, calc(100dvh * 0.8));
+        display: flex;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 25%, #3a4658, #1a1f27 75%);
+      }
+      html.zarizeni-tablet body.vedecka { --kalk-sirka: 100vw; }
+      html.zarizeni-tablet body.pisemna,
+      html.zarizeni-tablet body.ulohy,
+      html.zarizeni-tablet body.vysoka { --kalk-sirka: min(100vw, calc(100dvh * 1.15)); }
+      html.zarizeni-tablet .kalkulacka {
+        width: var(--kalk-sirka);
+        background: #2c3542;
+        box-shadow: 0 0 60px rgba(0, 0, 0, 0.5);
+      }
+      /* historie zakryje jen kalkulačku */
+      html.zarizeni-tablet .historie {
+        inset: 12px auto;
+        left: 50%;
+        transform: translateX(-50%);
+        width: calc(var(--kalk-sirka) - 24px);
+      }
+      html.zarizeni-tablet .potvrzeni { align-items: center; }
+      html.zarizeni-tablet .potvrzeni-okno { width: min(460px, calc(100% - 24px)); margin-bottom: 0; }
+    }
+    @media (min-width: 700px) and (min-height: 520px) {
+      html.zarizeni-pocitac body {
+        --kalk-sirka: min(calc(100vw - 48px), 460px);
+        --kalk-vyska: min(calc(100dvh - 48px), 860px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 25%, #3a4658, #1a1f27 75%);
+      }
+      html.zarizeni-pocitac body.vedecka {
+        --kalk-sirka: min(calc(100vw - 48px), 1080px);
+        --kalk-vyska: min(calc(100dvh - 48px), 680px);
+      }
+      html.zarizeni-pocitac body.pisemna,
+      html.zarizeni-pocitac body.ulohy,
+      html.zarizeni-pocitac body.vysoka { --kalk-sirka: min(calc(100vw - 48px), 620px); }
+      html.zarizeni-pocitac .kalkulacka {
+        width: var(--kalk-sirka);
+        height: var(--kalk-vyska);
+        padding: 14px;
+        border-radius: 28px;
+        background: #2c3542;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+      }
+      /* historie zakryje jen kalkulačku, ne celé okno */
+      html.zarizeni-pocitac .historie {
+        inset: auto;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: calc(var(--kalk-sirka) - 24px);
+        height: calc(var(--kalk-vyska) - 24px);
+      }
+      /* tabulky Smazat / Zrušit a Slovy / Číslovky jsou uprostřed jako okno, ne dole */
+      html.zarizeni-pocitac .potvrzeni { align-items: center; }
+      html.zarizeni-pocitac .potvrzeni-okno { width: min(420px, calc(100% - 24px)); margin-bottom: 0; }
+    }
+  </style>
+  <script id="rozpoznani-zarizeni">
+    // Pozná, na čem se hraje – mobil, tablet, nebo počítač – ještě než se stránka vykreslí.
+    (function () {
+      const ua = navigator.userAgent;
+      const dotyk = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+      const mys = window.matchMedia('(pointer: fine)').matches;
+      // iPad se od iPadOS 13 hlásí jako Mac, prozradí ho dotyková obrazovka
+      const iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      let zarizeni;
+      if (iPad || /Tablet|PlayBook|Silk|Kindle/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) zarizeni = 'tablet';
+      else if ((navigator.userAgentData && navigator.userAgentData.mobile) || /Mobi|iPhone|iPod|Windows Phone/i.test(ua)) zarizeni = 'mobil';
+      else if (dotyk && !mys) zarizeni = Math.min(screen.width, screen.height) >= 600 ? 'tablet' : 'mobil';
+      else zarizeni = 'pocitac';
+      window.zarizeni = zarizeni;
+      document.documentElement.classList.add('zarizeni-' + zarizeni);
+    })();
+  </script>
+</head>
+<body>
+  <div class="kalkulacka">
+    <div class="displej" id="displej">
+      <button class="tlacitko-historie" id="otevritHistorii" title="Historie výpočtů">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+          <path d="M3 3v5h5"/>
+          <path d="M12 7v5l3 3"/>
+        </svg>
+      </button>
+      <div class="indikatory" id="indikatory"></div>
+      <button class="ikona-kalkulacky" id="otevritRezimy" title="Režim kalkulačky">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="2" width="16" height="20" rx="2"/>
+          <rect x="7.5" y="5.5" width="9" height="4" rx="0.5"/>
+          <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>
+        </svg>
+      </button>
+      <div class="priklad" id="priklad"></div>
+      <div class="velka-cisla" id="velkaCisla"></div>
+      <div class="vysledek" id="vysledek">0</div>
+      <div class="nazev-cisla" id="nazevCisla"></div>
+      <div class="pisemne" id="pisemne"></div>
+      <div class="faktorial-displej" id="faktorial"></div>
+      <div class="ulohy-chat">
+        <div class="ulohy-zpravy" id="ulohyZpravy"></div>
+        <form class="ulohy-form" id="ulohyForm" autocomplete="off">
+          <button type="button" class="smazat-chat" id="smazatChat" title="Smazat chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18"/>
+              <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6M14 11v6"/>
+            </svg>
+          </button>
+          <textarea id="ulohyVstup" rows="1" placeholder="Napiš úlohu…" enterkeyhint="send" aria-label="Úloha"></textarea>
+          <button type="submit" class="odeslat-ulohu" title="Odeslat">➤</button>
+        </form>
+      </div>
+      <button class="vybrat-menu" id="vybratMenu">Vybrat měnu ▾</button>
+      <div class="prevod-men">
+        <button class="prohodit" id="prohoditMeny" title="Prohodit měny">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 20V4M4 8l4-4 4 4"/>
+            <path d="M16 4v16M12 16l4 4 4-4"/>
+          </svg>
+        </button>
+        <div class="mena-radky">
+          <div class="mena-radek">
+            <button class="mena" id="zdrojMena" title="Vybrat měnu, ze které se převádí"><b id="zdrojKod">CZK</b><small id="zdrojNazev"></small></button>
+            <span class="mena-castka"><span dir="ltr" id="zdrojCastka">0</span></span>
+          </div>
+          <div class="mena-radek cil">
+            <button class="mena" id="cilMena" title="Vybrat měnu, na kterou se převádí"><b id="cilKod">EUR</b><small id="cilNazev"></small></button>
+            <span class="mena-castka"><span dir="ltr" id="cilCastka">0</span></span>
+          </div>
+          <div class="vsechny-jednotky" id="vsechnyJednotky"></div>
+          <div class="kurz-info">
+            <span id="kurzText"></span><span id="zdrojKurzu"> ·
+            <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="klavesnice">
+      <div class="vedecka-tlacitka" id="vedeckaTlacitka"></div>
+      <div class="tlacitka">
+        <button class="smazat" id="smazat" title="Smazat vše">C</button>
+        <button class="funkce" id="smazatJedno" title="Smazat jedno číslo">⌫</button>
+        <button class="funkce" id="procenta" title="Procenta">%</button>
+        <button class="funkce" id="zlomkovaCara" title="Zlomková čára">
+          <svg viewBox="0 0 24 34" aria-hidden="true">
+            <rect x="6" y="2" width="12" height="10" rx="2" />
+            <line x1="2" y1="17" x2="22" y2="17" />
+            <rect x="6" y="22" width="12" height="10" rx="2" />
+          </svg>
+        </button>
+        <button data-operace="/" class="operace" title="Děleno">÷</button>
+        <button data-cislo="7">7</button>
+        <button data-cislo="8">8</button>
+        <button data-cislo="9">9</button>
+        <button data-operace="*" class="operace" title="Krát">×</button>
+        <button data-cislo="4">4</button>
+        <button data-cislo="5">5</button>
+        <button data-cislo="6">6</button>
+        <button data-operace="-" class="operace" title="Mínus">−</button>
+        <button data-cislo="1">1</button>
+        <button data-cislo="2">2</button>
+        <button data-cislo="3">3</button>
+        <button data-operace="+" class="operace" title="Plus">+</button>
+        <button class="funkce" id="znamenko" title="Plus mínus">±</button>
+        <button data-cislo="0">0</button>
+        <button id="carka" title="Desetinná čárka">,</button>
+        <button class="rovna-se" id="rovnaSe" title="Rovná se">=</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="menu-rezimu" id="menuRezimu">
+    <div class="menu-stranka" id="menuHlavni">
+      <button data-rezim="zakladni">Základní</button>
+      <button data-rezim="vedecka">Vědecká</button>
+      <button data-rezim="pisemna">Písemná</button>
+      <button data-rezim="zlomky">Zlomky</button>
+      <button data-rezim="vysoka">Vysoká čísla</button>
+      <button data-rezim="faktorial">Faktoriál</button>
+      <button data-rezim="ulohy">Úlohy</button>
+      <button data-rezim="prevest" class="podmenu">Převést</button>
+    </div>
+    <div class="menu-stranka" id="menuPrevest" hidden>
+      <button class="zpet" id="menuZpet">‹ Převést</button>
+      <button data-prevod="meny">Převody měn</button>
+      <button data-prevod="jednotky" class="podmenu">Převody jednotek</button>
+    </div>
+    <div class="menu-stranka" id="menuJednotky" hidden>
+      <button class="zpet" id="menuZpetJednotky">‹ Převody jednotek</button>
+      <button data-jednotky="objem">Objem</button>
+      <button data-jednotky="obsah">Obsah</button>
+      <button data-jednotky="delka">Délka</button>
+      <button data-jednotky="rychlost">Rychlost</button>
+      <button data-jednotky="cas">Čas</button>
+      <button data-jednotky="hmotnost">Hmotnost</button>
+    </div>
+  </div>
+  <div class="oznameni" id="oznameni"></div>
+
+  <div class="vyber-meny" id="vyberMeny">
+    <div class="nadpis" id="vyberMenyNadpis"></div>
+    <input type="search" id="hledatMenu" placeholder="Hledat zemi nebo měnu…" autocomplete="off">
+    <ul id="seznamMen"></ul>
+  </div>
+
+  <div class="historie" id="historie">
+    <div class="historie-hlavicka">
+      <span>Historie</span>
+      <div class="vpravo">
+        <button class="text-tlacitko" id="vybratHistorii">Vybrat</button>
+        <button id="zavritHistorii" title="Zavřít">✕</button>
+      </div>
+    </div>
+    <ul class="historie-seznam" id="historieSeznam"></ul>
+    <button class="smazat smazat-historii" id="smazatHistorii">Smazat historii</button>
+    <button class="smazat kos" id="kosHistorie" title="Smazat vybrané">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 6h18"/>
+        <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        <path d="M10 11v6M14 11v6"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="potvrzeni" id="zapisCisel">
+    <div class="potvrzeni-okno">
+      <p>V čem chcete mít čísla?</p>
+      <div class="volby-zapisu">
+        <button data-zapis="slovy">Slovy<small>dva biliony</small></button>
+        <button data-zapis="cislovky">Číslovky<small>2 000 000 000 000</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="potvrzeni" id="potvrzeni">
+    <div class="potvrzeni-okno">
+      <p id="potvrzeniText"></p>
+      <button class="smazat" id="potvrditSmazani">Smazat</button>
+      <button id="zrusitSmazani">Zrušit</button>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const prikladEl = $('priklad');
+    const vysledekEl = $('vysledek');
+    const indikatoryEl = $('indikatory');
+    const operaceTlacitka = document.querySelectorAll('[data-operace]');
+
+    // ---------- výraz ----------
+    // Výraz je strom. Skupina (závorka) má seznam položek, kde se střídá číslo a operace:
+    //   [uzel, '+', uzel, '*', uzel]
+    // Uzly: cislo (s = text čísla, edit = právě se píše), konst (π, e, Rand),
+    //       zavorky (vnořená skupina), fn (funkce jako sin nebo x²), neg (±).
+    const ZNAKY_OPERACI = {
+      '+': ' + ', '-': ' − ', '*': ' × ', '/': ' ÷ ',
+      '^': '^', 'yroot': ' ʸ√ ', 'logy': ' logᵧ ', 'EE': 'E',
+    };
+    const PRIORITA = { '+': 1, '-': 1, '*': 2, '/': 2, '^': 3, 'yroot': 3, 'logy': 3, 'EE': 4 };
+
+    let koren;          // celý výraz
+    let zasobnik;       // otevřené závorky, poslední je ta, do které se právě píše
+    let poVysledku;     // na displeji je výsledek po „=“
+    let chyba;          // text chyby, nebo null
+    let pamet = 0;      // paměť (mc, m+, m−, mr)
+    let druha = false;  // 2nd – druhé funkce tlačítek
+    let radiany = false; // úhly v radiánech (jinak ve stupních)
+    let rezim = 'zakladni';
+
+    function novyVyraz() {
+      koren = { typ: 'zavorky', polozky: [] };
+      zasobnik = [koren];
+      poVysledku = false;
+      chyba = null;
+    }
+
+    const skupina = () => zasobnik[zasobnik.length - 1];
+    const posledni = () => { const p = skupina().polozky; return p[p.length - 1]; };
+    const jeUzel = x => typeof x === 'object' && x !== null;
+    function nahradPosledni(uzel) {
+      const p = skupina().polozky;
+      p[p.length - 1] = uzel;
+    }
+
+    // ---------- výpočet ----------
+    function chybaKdyz(podminka, zprava = 'Chyba') {
+      if (podminka) throw new Error(zprava);
+    }
+    function zkontroluj(v) {
+      chybaKdyz(Number.isNaN(v));
+      chybaKdyz(!Number.isFinite(v), 'Příliš velké číslo');
+      return v;
+    }
+    const naRad = x => radiany ? x : x * Math.PI / 180;
+    const zRad = x => radiany ? x : x * 180 / Math.PI;
+    const vycisti = v => Math.abs(v) < 1e-12 ? 0 : v; // sin(180°) = 0, ne 1,2e−16
+
+    function faktorial(x) {
+      chybaKdyz(x < 0 || !Number.isInteger(x) || x > 170);
+      let v = 1;
+      for (let i = 2; i <= x; i++) v *= i;
+      return v;
+    }
+
+    // styl: za = x², pred = √x, volani = sin(x)
+    const FUNKCE = {
+      x2:    { styl: 'za', znak: '²', f: x => x * x },
+      x3:    { styl: 'za', znak: '³', f: x => x * x * x },
+      fakt:  { styl: 'za', znak: '!', f: faktorial },
+      inv:   { styl: 'pred', znak: '1/', f: x => { chybaKdyz(x === 0, 'Nelze dělit nulou'); return 1 / x; } },
+      exp:   { styl: 'pred', znak: 'e^', f: Math.exp },
+      p10:   { styl: 'pred', znak: '10^', f: x => 10 ** x },
+      p2:    { styl: 'pred', znak: '2^', f: x => 2 ** x },
+      sqrt:  { styl: 'pred', znak: '√', f: x => { chybaKdyz(x < 0); return Math.sqrt(x); } },
+      cbrt:  { styl: 'pred', znak: '∛', f: Math.cbrt },
+      ln:    { styl: 'volani', znak: 'ln', f: x => { chybaKdyz(x <= 0); return Math.log(x); } },
+      log:   { styl: 'volani', znak: 'log', f: x => { chybaKdyz(x <= 0); return Math.log10(x); } },
+      log2:  { styl: 'volani', znak: 'log₂', f: x => { chybaKdyz(x <= 0); return Math.log2(x); } },
+      sin:   { styl: 'volani', znak: 'sin', f: x => vycisti(Math.sin(naRad(x))) },
+      cos:   { styl: 'volani', znak: 'cos', f: x => vycisti(Math.cos(naRad(x))) },
+      tan:   { styl: 'volani', znak: 'tan', f: x => {
+        const r = naRad(x);
+        chybaKdyz(Math.abs(Math.cos(r)) < 1e-12);
+        return vycisti(Math.tan(r));
+      } },
+      asin:  { styl: 'volani', znak: 'sin⁻¹', f: x => { chybaKdyz(x < -1 || x > 1); return zRad(Math.asin(x)); } },
+      acos:  { styl: 'volani', znak: 'cos⁻¹', f: x => { chybaKdyz(x < -1 || x > 1); return zRad(Math.acos(x)); } },
+      atan:  { styl: 'volani', znak: 'tan⁻¹', f: x => zRad(Math.atan(x)) },
+      sinh:  { styl: 'volani', znak: 'sinh', f: Math.sinh },
+      cosh:  { styl: 'volani', znak: 'cosh', f: Math.cosh },
+      tanh:  { styl: 'volani', znak: 'tanh', f: Math.tanh },
+      asinh: { styl: 'volani', znak: 'sinh⁻¹', f: Math.asinh },
+      acosh: { styl: 'volani', znak: 'cosh⁻¹', f: x => { chybaKdyz(x < 1); return Math.acosh(x); } },
+      atanh: { styl: 'volani', znak: 'tanh⁻¹', f: x => { chybaKdyz(x <= -1 || x >= 1); return Math.atanh(x); } },
+    };
+
+    function binarni(op, a, b) {
+      switch (op) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/': chybaKdyz(b === 0, 'Nelze dělit nulou'); return a / b;
+        case '^': return Math.pow(a, b);
+        case 'yroot': // a ʸ√ b = b-tá odmocnina z a
+          chybaKdyz(b === 0);
+          if (a < 0 && Number.isInteger(b) && Math.abs(b % 2) === 1) return -Math.pow(-a, 1 / b);
+          return Math.pow(a, 1 / b);
+        case 'logy': // a logᵧ b = logaritmus a o základu b
+          chybaKdyz(a <= 0 || b <= 0 || b === 1);
+          return Math.log(a) / Math.log(b);
+        case 'EE': return a * 10 ** b;
+      }
+    }
+
+    function hodnotaUzlu(u) {
+      switch (u.typ) {
+        case 'cislo': return Number(u.s);
+        case 'zlomek': {
+          chybaKdyz(u.jmen === '');
+          const jmenovatel = Number(u.jmen);
+          chybaKdyz(jmenovatel === 0, 'Nelze dělit nulou');
+          return Number(u.cit) / jmenovatel;
+        }
+        case 'konst': return u.v;
+        case 'obri':
+        case 'maly': return chybaKdyz(true, 'Tohle číslo je moc velké na výpočet');
+        case 'zavorky': return hodnotaPolozek(u.polozky);
+        case 'neg': return -hodnotaUzlu(u.arg);
+        case 'fn': return zkontroluj(FUNKCE[u.fn].f(hodnotaUzlu(u.arg)));
+      }
+    }
+
+    function hodnotaPolozek(polozky) {
+      return zkontroluj(vyhodnot(polozky, hodnotaUzlu, (op, a, b) => zkontroluj(binarni(op, a, b))));
+    }
+
+    // ---------- zlomky: přesný výpočet s celými čísly (BigInt) ----------
+    // zlomek je { n: čitatel, d: jmenovatel }, vždy zkrácený a s kladným jmenovatelem
+    function nsd(a, b) {
+      if (a < 0n) a = -a;
+      if (b < 0n) b = -b;
+      while (b) [a, b] = [b, a % b];
+      return a;
+    }
+    function zlomek(n, d) {
+      chybaKdyz(d === 0n, 'Nelze dělit nulou');
+      if (d < 0n) { n = -n; d = -d; }
+      const g = nsd(n, d) || 1n;
+      return { n: n / g, d: d / g };
+    }
+    // „-1.25“ → −5/4, umí i zápis „1.5e-7“
+    function zlomekZTextu(s) {
+      const m = /^(-?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(s);
+      chybaKdyz(!m || m[2] + (m[3] ?? '') === '');
+      const desetinna = m[3] ?? '';
+      let n = BigInt(m[2] + desetinna);
+      let d = 10n ** BigInt(desetinna.length);
+      const exponent = Number(m[4] ?? 0);
+      if (exponent > 0) n *= 10n ** BigInt(exponent);
+      if (exponent < 0) d *= 10n ** BigInt(-exponent);
+      return zlomek(m[1] ? -n : n, d);
+    }
+    function binarniZlomku(op, a, b) {
+      switch (op) {
+        case '+': return zlomek(a.n * b.d + b.n * a.d, a.d * b.d);
+        case '-': return zlomek(a.n * b.d - b.n * a.d, a.d * b.d);
+        case '*': return zlomek(a.n * b.n, a.d * b.d);
+        case '/':
+          chybaKdyz(b.n === 0n, 'Nelze dělit nulou');
+          return zlomek(a.n * b.d, a.d * b.n);
+      }
+      chybaKdyz(true);
+    }
+    function zlomekUzlu(u) {
+      switch (u.typ) {
+        case 'cislo': return zlomekZTextu(u.s);
+        case 'zlomek':
+          chybaKdyz(u.jmen === '');
+          return binarniZlomku('/', zlomekZTextu(u.cit), zlomekZTextu(u.jmen));
+        case 'zavorky': return zlomekPolozek(u.polozky);
+        case 'neg': { const q = zlomekUzlu(u.arg); return { n: -q.n, d: q.d }; }
+      }
+      chybaKdyz(true);
+    }
+    function zlomekPolozek(polozky) {
+      return vyhodnot(polozky, zlomekUzlu, binarniZlomku);
+    }
+
+    // spočítá položky s předností operací: mocniny, pak × ÷, pak + −
+    function vyhodnot(polozky, hodnotaUzlu, binarni) {
+      const p = jeUzel(polozky[polozky.length - 1]) ? polozky : polozky.slice(0, -1);
+      chybaKdyz(p.length === 0);
+      const hodnoty = [hodnotaUzlu(p[0])];
+      const operace = [];
+      const proved = () => {
+        const b = hodnoty.pop(), a = hodnoty.pop();
+        hodnoty.push(binarni(operace.pop(), a, b));
+      };
+      for (let i = 1; i < p.length; i += 2) {
+        const op = p[i];
+        while (operace.length) {
+          const vrchol = operace[operace.length - 1];
+          const silnejsi = PRIORITA[vrchol] > PRIORITA[op] ||
+            (PRIORITA[vrchol] === PRIORITA[op] && op !== '^'); // mocnina se počítá zprava
+          if (!silnejsi) break;
+          proved();
+        }
+        operace.push(op);
+        hodnoty.push(hodnotaUzlu(p[i + 1]));
+      }
+      while (operace.length) proved();
+      return hodnoty[0];
+    }
+
+    // ---------- zobrazení ----------
+    function formatuj(text) {
+      // zaokrouhlení jen pro zobrazení odstraní chyby typu 0,1 + 0,2 = 0,30000000000000004
+      const n = Number(Number(text).toPrecision(12));
+      const abs = Math.abs(n);
+      text = (abs !== 0 && (abs >= 1e12 || abs < 1e-9)) ? n.toExponential(6) : String(n);
+      return text.replace('.', ',').replaceAll('-', '−');
+    }
+
+    function jeAtom(u) {
+      if (u.typ === 'cislo') return !u.s.startsWith('-');
+      if (u.typ === 'zlomek') return !u.cit.startsWith('-');
+      if (u.typ === 'fn') return FUNKCE[u.fn].styl === 'volani';
+      if (u.typ === 'obri') return (u.k ?? 1) === 1 && !u.z; // „2 × TREE(3)“ nebo „víc než …“ už ne
+      return u.typ === 'konst' || u.typ === 'zavorky';
+    }
+    const textAtomu = u => jeAtom(u) ? textUzlu(u) : '(' + textUzlu(u) + ')';
+    const textCisla = s => s.replace('.', ',').replace('-', '−');
+
+    function textUzlu(u) {
+      switch (u.typ) {
+        case 'cislo':
+          // rozepsané číslo tak, jak je napsané (i „7,“), hotové zaokrouhlené
+          if (rezim === 'vysoka') return u.edit ? seskup(u.s) : formatujVysoke(u.s);
+          return u.edit ? textCisla(u.s) : formatuj(u.s);
+        case 'zlomek': return textCisla(u.cit) + '/' + textCisla(u.jmen);
+        case 'konst': return u.text;
+        case 'obri': return textObriho(u, false);
+        case 'maly': return 'skoro nula';
+        case 'zavorky': return '(' + textPolozek(u.polozky) + (u.otevrena ? '' : ')');
+        case 'neg': return '−' + textAtomu(u.arg);
+        case 'fn': {
+          const d = FUNKCE[u.fn];
+          if (d.styl === 'za') return textAtomu(u.arg) + d.znak;
+          if (d.styl === 'pred') return d.znak + textAtomu(u.arg);
+          return d.znak + (u.arg.typ === 'zavorky' ? textUzlu(u.arg) : '(' + textUzlu(u.arg) + ')');
+        }
+      }
+    }
+
+    function textPolozek(polozky) {
+      return polozky.map((x, i) => {
+        if (!jeUzel(x)) return ZNAKY_OPERACI[x];
+        const t = textUzlu(x);
+        return zavorkovat(x, i, t, polozky) ? '(' + t + ')' : t; // „7 × (−5)“
+      }).join('');
+    }
+
+    // v režimu Zlomky se zlomek kreslí pod sebou: čitatel, čára, jmenovatel
+    // (HTML se skládá jen z číslic a znaků operací, ne z textu od uživatele)
+    const htmlZlomku = (cit, jmen) => `<span class="zl"><span>${cit}</span><span>${jmen}</span></span>`;
+
+    function htmlUzlu(u) {
+      switch (u.typ) {
+        case 'zlomek': {
+          const zaporny = u.cit.startsWith('-');
+          const cit = textCisla(zaporny ? u.cit.slice(1) : u.cit);
+          return (zaporny ? '−' : '') + htmlZlomku(cit, textCisla(u.jmen));
+        }
+        // obří číslo (googolplex … Rayovo číslo) se jmenuje tak jako v seznamu: názvem, nebo zápisem
+        case 'obri': return textObriho(u, zapisVelkych !== 'slovy');
+        case 'maly': return zapisVelkych === 'slovy' ? 'skoro nula' : '≈ 0';
+        case 'zavorky': return '(' + htmlPolozek(u.polozky) + (u.otevrena ? '' : ')');
+        case 'neg': return '−' + (jeAtom(u.arg) ? htmlUzlu(u.arg) : '(' + htmlUzlu(u.arg) + ')');
+        default: return textUzlu(u);
+      }
+    }
+
+    function htmlPolozek(polozky) {
+      return polozky.map((x, i) => {
+        if (!jeUzel(x)) return ZNAKY_OPERACI[x];
+        const h = htmlUzlu(x);
+        return zavorkovat(x, i, h, polozky) ? '(' + h + ')' : h;
+      }).join('');
+    }
+
+    // záporné číslo za operací a výsledek typu „víc než Rayovo číslo“ uprostřed příkladu jdou do závorky
+    function zavorkovat(u, i, text, polozky) {
+      if (u.typ === 'obri' && !jeAtom(u)) return polozky.length > 1;
+      return i > 0 && text.startsWith('−');
+    }
+
+    // po „=“ ukáže u zlomku i smíšené číslo (5/4 = 1 1/4) a desetinné číslo
+    function navicKVysledku() {
+      const p = koren.polozky[0];
+      if (!poVysledku || koren.polozky.length !== 1 || p?.typ !== 'zlomek') return '';
+      let q;
+      try { q = zlomekUzlu(p); } catch { return ''; }
+      let html = '';
+      const abs = q.n < 0n ? -q.n : q.n;
+      if (q.d !== 1n && abs > q.d) {
+        const zbytek = abs % q.d;
+        html += ' = ' + (q.n < 0n ? '−' : '') + (abs / q.d) + (zbytek ? htmlZlomku(zbytek, q.d) : '');
+      }
+      // desetinné číslo je přesné, jen když má jmenovatel po zkrácení jen dělitele 2 a 5
+      let d = q.d;
+      while (d % 2n === 0n) d /= 2n;
+      while (d % 5n === 0n) d /= 5n;
+      const v = Number(q.n) / Number(q.d);
+      if (Number.isFinite(v)) html += `<span class="desetinne">${d === 1n ? '=' : '≈'} ${formatuj(String(v))}</span>`;
+      return html;
+    }
+
+    // priklad = hotový příklad, který se po „=“ zmenší a ukáže vpravo nahoře
+    // (prikladHtml = totéž se zlomky pod sebou)
+    function vykresli(priklad = '', prikladHtml = null) {
+      if (prikladHtml !== null) prikladEl.innerHTML = prikladHtml;
+      else prikladEl.textContent = priklad;
+      prikladEl.classList.remove('zmensit');
+      if (priklad) {
+        void prikladEl.offsetWidth; // restart animace
+        prikladEl.classList.add('zmensit');
+      }
+
+      vysledekEl.classList.toggle('chyba', chyba !== null);
+      if ((rezim === 'zlomky' || rezim === 'vysoka') && chyba === null) {
+        vysledekEl.innerHTML = (htmlPolozek(koren.polozky) || '0') + navicKVysledku();
+      } else {
+        vysledekEl.textContent = chyba ?? (textPolozek(koren.polozky) || '0');
+      }
+      prizpusobVelikost();
+
+      const p = posledni();
+      operaceTlacitka.forEach(t => t.classList.toggle('aktivni', t.dataset.operace === p));
+
+      const indikatory = [];
+      if (pamet !== 0) indikatory.push('M');
+      if (rezim === 'vedecka') indikatory.push(radiany ? 'Rad' : 'Deg');
+      indikatoryEl.textContent = indikatory.join(' ');
+      prekresliVedecka();
+      if (jePrevod()) vykresliPrevod();
+      if (rezim === 'vysoka') vykresliVelka();
+      if (rezim === 'pisemna') vykresliPisemne();
+      if (rezim === 'faktorial') vykresliFaktorial();
+      if (rezim === 'ulohy') vykresliUlohy();
+    }
+
+    // dlouhý příklad zmenší písmo, aby se vešel na displej
+    function prizpusobVelikost() {
+      vysledekEl.style.fontSize = '';
+      const displej = vysledekEl.parentElement;
+      const styl = getComputedStyle(displej);
+      const volno = displej.clientWidth - parseFloat(styl.paddingLeft) - parseFloat(styl.paddingRight);
+      if (vysledekEl.scrollWidth > volno) {
+        const zaklad = parseFloat(getComputedStyle(vysledekEl).fontSize);
+        vysledekEl.style.fontSize = (zaklad * volno / vysledekEl.scrollWidth) + 'px';
+      }
+    }
+
+    // ---------- akce tlačítek ----------
+    // před novým číslem: po výsledku nebo chybě začne nový výraz,
+    // za číslem doplní násobení (2π, 3(4 + 1))
+    function pripravOperand() {
+      if (chyba !== null || poVysledku) novyVyraz();
+      else if (jeUzel(posledni())) skupina().polozky.push('*');
+    }
+
+    function vlozOperand(uzel) {
+      pripravOperand();
+      skupina().polozky.push(uzel);
+      vykresli();
+    }
+
+    // hotová hodnota (paměť, historie): na prázdný displej jako výsledek, jinak do výrazu;
+    // rozepsané číslo nahradí, další číslice pak začne nové číslo
+    // „5/4“ je zlomek; mimo režim Zlomky se z něj stane desetinné číslo
+    function uzelZHodnoty(s) {
+      const [cit, jmen] = s.split('/');
+      if (jmen === undefined) return { typ: 'cislo', s, edit: false };
+      if (rezim === 'zlomky') return { typ: 'zlomek', cit, jmen, edit: false };
+      return { typ: 'cislo', s: String(Number(cit) / Number(jmen)), edit: false };
+    }
+
+    function vlozHodnotu(s, priklad = '') {
+      vlozUzel({ ...uzelZHodnoty(s), nahradit: true }, priklad);
+    }
+
+    function vlozUzel(uzel, priklad = '') {
+      if (chyba !== null || poVysledku || koren.polozky.length === 0) {
+        novyVyraz();
+        koren.polozky.push(uzel);
+        poVysledku = true;
+        vykresli(priklad);
+      } else if (posledni()?.typ === 'cislo' || posledni()?.typ === 'obri') {
+        nahradPosledni(uzel);
+        vykresli();
+      } else {
+        vlozOperand(uzel);
+      }
+    }
+
+    function piseSeCislo() {
+      const p = posledni();
+      return chyba === null && !poVysledku && p?.typ === 'cislo' && p.edit ? p : null;
+    }
+
+    // číslo z paměti nebo historie se dalším psaním přepíše
+    function nahraditPosledni(uzel) {
+      if (chyba !== null || poVysledku || !posledni()?.nahradit) return false;
+      nahradPosledni(uzel);
+      vykresli();
+      return true;
+    }
+
+    // zlomek, kterému se právě píše jmenovatel
+    function piseSeZlomek() {
+      const p = posledni();
+      return chyba === null && !poVysledku && p?.typ === 'zlomek' && p.edit ? p : null;
+    }
+    // zlomek bez jmenovatele („3/▢“) – operace a závorky počkají, až se dopíše
+    const neuplnyZlomek = () => piseSeZlomek()?.jmen === '';
+
+    function pridejCislo(c) {
+      const z = piseSeZlomek();
+      if (z) {
+        if (z.jmen === '0') z.jmen = c;
+        else if (z.jmen.length < 15) z.jmen += c;
+        return vykresli();
+      }
+      if (nahraditPosledni({ typ: 'cislo', s: c, edit: true })) return;
+      const p = piseSeCislo();
+      if (!p) return vlozOperand({ typ: 'cislo', s: c, edit: true });
+      if (p.s === '0') p.s = c;
+      else if (p.s === '-0') p.s = '-' + c;
+      else if (p.s.replace(/[-.]/g, '').length < ({ vysoka: 30, faktorial: 4 }[rezim] ?? 15)) p.s += c;
+      vykresli();
+    }
+
+    function pridejCarku() {
+      if (piseSeZlomek()) return; // jmenovatel je celé číslo
+      if (nahraditPosledni({ typ: 'cislo', s: '0.', edit: true })) return;
+      const p = piseSeCislo();
+      if (!p) return vlozOperand({ typ: 'cislo', s: '0.', edit: true });
+      if (!p.s.includes('.')) p.s += '.';
+      vykresli();
+    }
+
+    // z čísla před čárou se stane čitatel, dál se píše jmenovatel
+    function zlomkovaCara() {
+      if (chyba !== null || piseSeZlomek()) return;
+      const p = posledni();
+      if (p?.typ !== 'cislo') return;
+      const cit = p.edit ? p.s.replace(/\.$/, '') : String(Number(Number(p.s).toPrecision(12)));
+      if (cit === '' || cit === '-') return;
+      nahradPosledni({ typ: 'zlomek', cit, jmen: '', edit: true });
+      poVysledku = false;
+      vykresli();
+    }
+
+    function zvolOperaci(op) {
+      if (chyba !== null || neuplnyZlomek()) return;
+      if (rezim === 'pisemna' && poVysledku) pisemnyVysledekDoPrikladu();
+      poVysledku = false;
+      const pol = skupina().polozky;
+      const p = posledni();
+      if (typeof p === 'string') pol[pol.length - 1] = op;  // změna operace
+      else if (p) pol.push(op);
+      else if (skupina() === koren) pol.push({ typ: 'cislo', s: '0', edit: false }, op);
+      vykresli();
+    }
+
+    function pouzijFunkci(fn) {
+      if (chyba !== null) return;
+      const p = posledni();
+      if (!jeUzel(p)) return;
+      nahradPosledni({ typ: 'fn', fn, arg: p });
+      poVysledku = false;
+      vykresli();
+    }
+
+    const KONSTANTY = {
+      pi: () => ({ typ: 'konst', v: Math.PI, text: 'π' }),
+      e: () => ({ typ: 'konst', v: Math.E, text: 'e' }),
+      rand: () => {
+        const v = Math.random();
+        return { typ: 'konst', v, text: formatuj(String(v)) };
+      },
+    };
+
+    function levaZavorka() {
+      if (neuplnyZlomek()) return;
+      pripravOperand();
+      const g = { typ: 'zavorky', polozky: [], otevrena: true };
+      skupina().polozky.push(g);
+      zasobnik.push(g);
+      vykresli();
+    }
+
+    function pravaZavorka() {
+      if (chyba !== null || zasobnik.length < 2 || !jeUzel(posledni()) || neuplnyZlomek()) return;
+      zasobnik.pop().otevrena = false;
+      vykresli();
+    }
+
+    function procenta() {
+      if (chyba !== null) return;
+      const pol = skupina().polozky;
+      const p = posledni();
+      if (!jeUzel(p)) return;
+      try {
+        const x = hodnotaUzlu(p);
+        const op = pol[pol.length - 2];
+        // 200 + 10 % = 200 + 20; u × a ÷ (nebo bez operace) je 10 % = 0,1
+        const v = (op === '+' || op === '-') ? hodnotaPolozek(pol.slice(0, -2)) * x / 100 : x / 100;
+        nahradPosledni({ typ: 'cislo', s: String(v), edit: false });
+      } catch (e) {
+        chyba = e.message;
+      }
+      vykresli();
+    }
+
+    function zmenZnamenko() {
+      if (chyba !== null) return;
+      if (rezim === 'pisemna' && poVysledku) pisemnyVysledekDoPrikladu(); // ± mění výsledek, ne dělitel
+      const p = posledni();
+      if (!jeUzel(p)) {
+        // „7 ד → „7 × (−0)“, další číslo bude záporné
+        skupina().polozky.push({ typ: 'cislo', s: '-0', edit: true });
+      } else if (p.typ === 'cislo') {
+        if (poVysledku && Number(p.s) === 0) {
+          p.s = '-0';
+          p.edit = true;
+          poVysledku = false;
+        } else {
+          p.s = p.s.startsWith('-') ? p.s.slice(1) : '-' + p.s;
+        }
+      } else if (p.typ === 'zlomek') {
+        p.cit = p.cit.startsWith('-') ? p.cit.slice(1) : '-' + p.cit;
+      } else if (p.typ === 'neg') {
+        nahradPosledni(p.arg);
+      } else {
+        nahradPosledni({ typ: 'neg', arg: p });
+      }
+      vykresli();
+    }
+
+    function smazJedno() {
+      if (chyba !== null) return smaz();
+      if (poVysledku) return; // výsledek se po číslech nemaže
+      const g = skupina();
+      const pol = g.polozky;
+      const p = posledni();
+      if (!p) {
+        if (g === koren) return;
+        zasobnik.pop();
+        skupina().polozky.pop(); // prázdná závorka zmizí
+      } else if (typeof p === 'string') {
+        pol.pop(); // „7 ד → „7“ a číslo jde dál upravovat
+        const q = posledni();
+        if (q?.typ === 'cislo' && !q.edit) {
+          q.s = String(Number(Number(q.s).toPrecision(12)));
+          q.edit = true;
+        }
+        if (q?.typ === 'zlomek') q.edit = true;
+        if (q) delete q.nahradit;
+      } else if (p.typ === 'zlomek' && p.edit) {
+        // „3/45“ → „3/4“ → „3/▢“ → „3“
+        if (p.jmen) p.jmen = p.jmen.slice(0, -1);
+        else nahradPosledni({ typ: 'cislo', s: p.cit, edit: true });
+      } else if (p.typ === 'cislo' && p.edit) {
+        p.s = p.s.slice(0, -1);
+        if (p.s === '' || p.s === '-') pol.pop();
+      } else if (p.typ === 'zavorky') {
+        p.otevrena = true; // „(2 + 3)“ → „(2 + 3“
+        zasobnik.push(p);
+      } else if (p.typ === 'fn' || p.typ === 'neg') {
+        nahradPosledni(p.arg); // „5²“ → „5“
+      } else {
+        pol.pop();
+      }
+      vykresli();
+    }
+
+    // před „=“ zavře otevřené závorky a zahodí operaci na konci
+    function dokonciVyraz() {
+      for (;;) {
+        const g = skupina();
+        const pol = g.polozky;
+        if (typeof pol[pol.length - 1] === 'string') pol.pop();
+        if (g === koren) break;
+        zasobnik.pop();
+        if (pol.length === 0) skupina().polozky.pop();
+        else g.otevrena = false;
+      }
+    }
+
+    function zafixujCisla(polozky) {
+      polozky.forEach(u => {
+        if (!jeUzel(u)) return;
+        if (u.typ === 'cislo' || u.typ === 'zlomek') u.edit = false;
+        if (u.typ === 'zavorky') zafixujCisla(u.polozky);
+        if (u.arg) zafixujCisla([u.arg]);
+      });
+    }
+
+    function rovnaSe() {
+      if (rezim === 'pisemna') return rovnaSePisemne();
+      if (rezim === 'faktorial') return rovnaSeFaktorial();
+      if (chyba !== null || poVysledku) return;
+      const z = piseSeZlomek();
+      if (z?.jmen === '') nahradPosledni({ typ: 'cislo', s: z.cit, edit: true }); // „3/▢ =“ → „3“
+      dokonciVyraz();
+      const pol = koren.polozky;
+      // samotné číslo není co počítat (ani samotné obří číslo)
+      if (pol.length === 0 || (pol.length === 1 && ['cislo', 'obri', 'maly'].includes(pol[0].typ))) return vykresli();
+      zafixujCisla(pol);
+      const zlomky = rezim === 'zlomky';
+      const priklad = textPolozek(pol) + ' =';
+      const prikladHtml = zlomky || rezim === 'vysoka' ? htmlPolozek(pol) + ' =' : null;
+      let s;
+      let uzel = null; // výsledek s obřím číslem (Rayovo číslo + 1 …)
+      try {
+        if (zlomky) {
+          const q = zlomekPolozek(pol); // výsledek je zkrácený zlomek
+          s = q.d === 1n ? String(q.n) : q.n + '/' + q.d;
+        } else if (rezim === 'vysoka') {
+          const v = obriPolozek(pol);
+          if (typeof v === 'number') s = String(zkontroluj(v));
+          else uzel = uzelObriho(v);
+        } else {
+          s = String(hodnotaPolozek(pol));
+        }
+      } catch (e) {
+        chyba = e.message;
+        return vykresli();
+      }
+      novyVyraz();
+      koren.polozky.push(uzel ?? uzelZHodnoty(s));
+      poVysledku = true;
+      vykresli(priklad, prikladHtml);
+      if (uzel) ulozDoHistorie(priklad, textUzlu(uzel), true);
+      else ulozDoHistorie(priklad, s);
+    }
+
+    function smaz() {
+      novyVyraz();
+      vykresli();
+    }
+
+    // ---------- paměť ----------
+    function hodnotaNaDispleji() {
+      const p = posledni();
+      if (!jeUzel(p)) return null;
+      try {
+        return hodnotaUzlu(p);
+      } catch {
+        return null;
+      }
+    }
+
+    function pametPricti(znamenko) {
+      const v = hodnotaNaDispleji();
+      if (v === null) return;
+      pamet += znamenko * v;
+      const p = posledni();
+      if (p.typ === 'cislo') p.nahradit = true; // další číslice začne nové číslo
+      vykresli();
+    }
+
+    function pametVymaz() {
+      pamet = 0;
+      vykresli();
+    }
+
+    function pametVyvolej() {
+      vlozHodnotu(String(pamet));
+    }
+
+    // ---------- vědecká tlačítka ----------
+    const fn = nazev => () => pouzijFunkci(nazev);
+    const op = nazev => () => zvolOperaci(nazev);
+    const konst = nazev => () => vlozOperand(KONSTANTY[nazev]());
+
+    // l = popisek, t = celý název; l2/t2/a2 = druhá funkce po stisku 2nd
+    const VEDECKA = [
+      { l: '(', t: 'Levá závorka', a: levaZavorka },
+      { l: ')', t: 'Pravá závorka', a: pravaZavorka },
+      { l: 'mc', t: 'Vymazat paměť (Memory Clear)', a: pametVymaz },
+      { l: 'm+', t: 'Přičíst do paměti (Memory Plus)', a: () => pametPricti(1) },
+      { l: 'm−', t: 'Odečíst z paměti (Memory Minus)', a: () => pametPricti(-1) },
+      { l: 'mr', t: 'Vyvolat paměť (Memory Recall)', a: pametVyvolej },
+
+      { l: '2<sup>nd</sup>', t: 'Druhé funkce (Second)', a: () => { druha = !druha; vykresli(); }, id: 'druha' },
+      { l: 'x<sup>2</sup>', t: 'Druhá mocnina', a: fn('x2') },
+      { l: 'x<sup>3</sup>', t: 'Třetí mocnina', a: fn('x3') },
+      { l: 'x<sup>y</sup>', t: 'Obecná mocnina', a: op('^') },
+      { l: 'e<sup>x</sup>', t: 'Exponenciální funkce', a: fn('exp') },
+      { l: '10<sup>x</sup>', t: 'Mocnina deseti', a: fn('p10'),
+        l2: '2<sup>x</sup>', t2: 'Mocnina dvou', a2: fn('p2') },
+
+      { l: '<sup>1</sup>/<sub>x</sub>', t: 'Převrácená hodnota', a: fn('inv') },
+      { l: '<sup>2</sup>√x', t: 'Druhá odmocnina', a: fn('sqrt') },
+      { l: '<sup>3</sup>√x', t: 'Třetí odmocnina', a: fn('cbrt') },
+      { l: '<sup>y</sup>√x', t: 'Obecná odmocnina', a: op('yroot') },
+      { l: 'ln', t: 'Přirozený logaritmus', a: fn('ln'),
+        l2: 'log<sub>y</sub>', t2: 'Logaritmus o základu y', a2: op('logy') },
+      { l: 'log<sub>10</sub>', t: 'Dekadický logaritmus', a: fn('log'),
+        l2: 'log<sub>2</sub>', t2: 'Dvojkový logaritmus', a2: fn('log2') },
+
+      { l: 'x!', t: 'Faktoriál', a: fn('fakt') },
+      { l: 'sin', t: 'Sinus', a: fn('sin'),
+        l2: 'sin<sup>−1</sup>', t2: 'Arkus sinus', a2: fn('asin') },
+      { l: 'cos', t: 'Kosinus', a: fn('cos'),
+        l2: 'cos<sup>−1</sup>', t2: 'Arkus kosinus', a2: fn('acos') },
+      { l: 'tan', t: 'Tangens', a: fn('tan'),
+        l2: 'tan<sup>−1</sup>', t2: 'Arkus tangens', a2: fn('atan') },
+      { l: 'e', t: 'Eulerovo číslo', a: konst('e') },
+      { l: 'EE', t: 'Zadat exponent (Enter Exponent)', a: op('EE') },
+
+      { l: 'Rad', t: 'Radiány (jinak stupně)', a: () => { radiany = !radiany; vykresli(); }, id: 'rad' },
+      { l: 'sinh', t: 'Sinus hyperbolický', a: fn('sinh'),
+        l2: 'sinh<sup>−1</sup>', t2: 'Argument hyperbolického sinu', a2: fn('asinh') },
+      { l: 'cosh', t: 'Kosinus hyperbolický', a: fn('cosh'),
+        l2: 'cosh<sup>−1</sup>', t2: 'Argument hyperbolického kosinu', a2: fn('acosh') },
+      { l: 'tanh', t: 'Tangens hyperbolický', a: fn('tanh'),
+        l2: 'tanh<sup>−1</sup>', t2: 'Argument hyperbolického tangens', a2: fn('atanh') },
+      { l: 'π', t: 'Ludolfovo číslo', a: konst('pi') },
+      { l: 'Rand', t: 'Náhodné číslo (Random)', a: konst('rand') },
+    ];
+
+    const vedeckaEl = $('vedeckaTlacitka');
+    VEDECKA.forEach(d => {
+      d.el = document.createElement('button');
+      d.el.className = 'vedecke';
+      d.el.addEventListener('click', () => (druha && d.a2 ? d.a2 : d.a)());
+      vedeckaEl.appendChild(d.el);
+    });
+
+    function prekresliVedecka() {
+      VEDECKA.forEach(d => {
+        const druhaFunkce = druha && d.a2;
+        d.el.innerHTML = druhaFunkce ? d.l2 : d.l;
+        d.el.title = druhaFunkce ? d.t2 : d.t;
+        d.el.classList.toggle('druha-funkce', !!druhaFunkce);
+        d.el.classList.toggle('aktivni', (d.id === 'druha' && druha) || (d.id === 'rad' && radiany));
+      });
+    }
+
+    // ---------- historie výpočtů ----------
+    const HISTORIE_KLIC = 'kalkulacka.historie';
+    const HISTORIE_MAX = 50;
+    const historieEl = $('historie');
+    const historieSeznamEl = $('historieSeznam');
+    let historie = nactiHistorii();
+
+    function nactiHistorii() {
+      try {
+        return JSON.parse(localStorage.getItem(HISTORIE_KLIC)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function ulozHistorii() {
+      try {
+        localStorage.setItem(HISTORIE_KLIC, JSON.stringify(historie));
+      } catch {
+        // bez localStorage historie vydrží jen do zavření stránky
+      }
+    }
+
+    // jenText: výsledek jako „víc než Rayovo číslo“ jde jen přečíst, ne vložit do příkladu
+    function ulozDoHistorie(priklad, hodnota, jenText = false) {
+      historie.unshift(jenText ? { priklad, hodnota, jenText } : { priklad, hodnota });
+      historie = historie.slice(0, HISTORIE_MAX);
+      ulozHistorii();
+    }
+
+    // výběr: po „Vybrat“ mají položky kolečko, označené se dají smazat košem
+    let vyberHistorie = false;
+    const oznacene = new Set(); // indexy označených položek
+    const potvrzeniEl = $('potvrzeni');
+
+    function vykresliHistorii() {
+      if (historie.length === 0) vyberHistorie = false;
+      historieEl.classList.toggle('vyber', vyberHistorie);
+      $('vybratHistorii').textContent = vyberHistorie ? 'Hotovo' : 'Vybrat';
+      $('vybratHistorii').hidden = historie.length === 0;
+      $('kosHistorie').disabled = oznacene.size === 0;
+
+      historieSeznamEl.innerHTML = '';
+      if (historie.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'prazdna';
+        li.textContent = 'Zatím žádné výpočty';
+        historieSeznamEl.appendChild(li);
+        return;
+      }
+      historie.forEach((polozka, i) => {
+        const li = document.createElement('li');
+        li.title = vyberHistorie ? 'Označit' : 'Použít výsledek';
+        li.classList.toggle('oznaceny', oznacene.has(i));
+        const kolecko = document.createElement('span');
+        kolecko.className = 'h-kolecko';
+        const text = document.createElement('div');
+        text.className = 'h-text';
+        const p = document.createElement('div');
+        p.className = 'h-priklad';
+        p.textContent = polozka.priklad;
+        const v = document.createElement('div');
+        v.className = 'h-vysledek';
+        v.textContent = polozka.jenText ? polozka.hodnota
+          : polozka.hodnota.includes('/') ? textCisla(polozka.hodnota) : formatuj(polozka.hodnota);
+        text.append(p, v);
+        li.append(kolecko, text);
+        li.addEventListener('click', () => {
+          if (vyberHistorie) {
+            oznacene.has(i) ? oznacene.delete(i) : oznacene.add(i);
+            vykresliHistorii();
+          } else if (polozka.jenText) {
+            ukazOznameni('Tenhle výsledek se do příkladu vložit nedá');
+          } else {
+            zavriHistorii();
+            vlozHodnotu(polozka.hodnota, polozka.priklad);
+          }
+        });
+        historieSeznamEl.appendChild(li);
+      });
+    }
+
+    function prepniVyber() {
+      vyberHistorie = !vyberHistorie;
+      oznacene.clear();
+      vykresliHistorii();
+    }
+
+    // „1 výpočet“, „2 výpočty“, „5 výpočtů“
+    function pocetVypoctu(n) {
+      const slovo = n === 1 ? 'výpočet' : (n >= 2 && n <= 4) ? 'výpočty' : 'výpočtů';
+      return n + ' ' + slovo;
+    }
+
+    // tabulka Smazat / Zrušit: pro označené výpočty (koš), celou historii, nebo chat úloh
+    let coMazat = 'oznacene';
+    function ukazPotvrzeni(co, text) {
+      coMazat = co;
+      $('potvrzeniText').textContent = text;
+      potvrzeniEl.classList.add('otevrene');
+    }
+
+    function otevriPotvrzeni() {
+      if (oznacene.size === 0) return;
+      ukazPotvrzeni('oznacene', 'Smazat ' + pocetVypoctu(oznacene.size) + ' z historie?');
+    }
+
+    function otevriPotvrzeniVseho() {
+      if (historie.length === 0) return;
+      ukazPotvrzeni('historie', 'Opravdu chceš smazat vše?');
+    }
+
+    function otevriPotvrzeniChatu() {
+      if (ulohyZpravy.length === 0) return;
+      ukazPotvrzeni('chat', 'Opravdu chceš smazat celý chat?');
+    }
+
+    function potvrdSmazani() {
+      if (coMazat === 'oznacene') return smazOznacene();
+      zavriPotvrzeni();
+      if (coMazat === 'historie') smazHistorii();
+      else smazChat();
+    }
+
+    function zavriPotvrzeni() {
+      potvrzeniEl.classList.remove('otevrene');
+    }
+
+    function potvrzeniOtevrene() {
+      return potvrzeniEl.classList.contains('otevrene');
+    }
+
+    function smazOznacene() {
+      historie = historie.filter((_, i) => !oznacene.has(i));
+      ulozHistorii();
+      oznacene.clear();
+      vyberHistorie = false;
+      zavriPotvrzeni();
+      vykresliHistorii();
+    }
+
+    function otevriHistorii() {
+      vyberHistorie = false;
+      oznacene.clear();
+      vykresliHistorii();
+      historieEl.classList.add('otevrena');
+    }
+
+    function zavriHistorii() {
+      zavriPotvrzeni();
+      historieEl.classList.remove('otevrena');
+    }
+
+    function historieOtevrena() {
+      return historieEl.classList.contains('otevrena');
+    }
+
+    function smazHistorii() {
+      historie = [];
+      ulozHistorii();
+      vykresliHistorii();
+    }
+
+    // ---------- převody měn ----------
+    // kurzy = kolik jednotek měny je 1 euro; záložní kurz platí, dokud se nestáhnou aktuální
+    const KURZY_KLIC = 'kalkulacka.kurzy';
+    const MENY_KLIC = 'kalkulacka.meny';
+    const KURZY_ADRESA = 'https://open.er-api.com/v6/latest/EUR';
+    const ZALOZNI_KURZY = { rates: { EUR: 1, CZK: 24.5 }, datum: null };
+    let kurzy = nactiJson(KURZY_KLIC) || ZALOZNI_KURZY;
+    let [menaZdroj, menaCil] = nactiJson(MENY_KLIC) || ['CZK', 'EUR'];
+    let kurzyStazeny = false;
+    let otoceniSipek = 0;
+    const penize = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const kurzFormat = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumSignificantDigits: 6 });
+
+    // země světa (kód ISO) a jejich měna; Bulharsko a Chorvatsko už platí eurem
+    const ZEME_MENY = Object.fromEntries((
+      'AD:EUR AE:AED AF:AFN AG:XCD AL:ALL AM:AMD AO:AOA AR:ARS AT:EUR AU:AUD AW:AWG AZ:AZN ' +
+      'BA:BAM BB:BBD BD:BDT BE:EUR BF:XOF BG:EUR BH:BHD BI:BIF BJ:XOF BM:BMD BN:BND BO:BOB ' +
+      'BR:BRL BS:BSD BT:BTN BW:BWP BY:BYN BZ:BZD CA:CAD CD:CDF CF:XAF CG:XAF CH:CHF CI:XOF ' +
+      'CL:CLP CM:XAF CN:CNY CO:COP CR:CRC CU:CUP CV:CVE CW:XCG CY:EUR CZ:CZK DE:EUR DJ:DJF ' +
+      'DK:DKK DM:XCD DO:DOP DZ:DZD EC:USD EE:EUR EG:EGP ER:ERN ES:EUR ET:ETB FI:EUR FJ:FJD ' +
+      'FK:FKP FM:USD FO:DKK FR:EUR GA:XAF GB:GBP GD:XCD GE:GEL GH:GHS GI:GIP GL:DKK GM:GMD ' +
+      'GN:GNF GQ:XAF GR:EUR GT:GTQ GW:XOF GY:GYD HK:HKD HN:HNL HR:EUR HT:HTG HU:HUF ID:IDR ' +
+      'IE:EUR IL:ILS IN:INR IQ:IQD IR:IRR IS:ISK IT:EUR JM:JMD JO:JOD JP:JPY KE:KES KG:KGS ' +
+      'KH:KHR KI:AUD KM:KMF KN:XCD KR:KRW KW:KWD KY:KYD KZ:KZT LA:LAK LB:LBP LC:XCD LI:CHF ' +
+      'LK:LKR LR:LRD LS:LSL LT:EUR LU:EUR LV:EUR LY:LYD MA:MAD MC:EUR MD:MDL ME:EUR MG:MGA ' +
+      'MH:USD MK:MKD ML:XOF MM:MMK MN:MNT MO:MOP MR:MRU MT:EUR MU:MUR MV:MVR MW:MWK MX:MXN ' +
+      'MY:MYR MZ:MZN NA:NAD NC:XPF NE:XOF NG:NGN NI:NIO NL:EUR NO:NOK NP:NPR NR:AUD NZ:NZD ' +
+      'OM:OMR PA:PAB PE:PEN PF:XPF PG:PGK PH:PHP PK:PKR PL:PLN PR:USD PS:ILS PT:EUR PW:USD ' +
+      'PY:PYG QA:QAR RO:RON RS:RSD RU:RUB RW:RWF SA:SAR SB:SBD SC:SCR SD:SDG SE:SEK SG:SGD ' +
+      'SH:SHP SI:EUR SK:EUR SL:SLE SM:EUR SN:XOF SO:SOS SR:SRD SS:SSP ST:STN SV:USD SY:SYP ' +
+      'SZ:SZL TD:XAF TG:XOF TH:THB TJ:TJS TL:USD TM:TMT TN:TND TO:TOP TR:TRY TT:TTD TV:AUD ' +
+      'TW:TWD TZ:TZS UA:UAH UG:UGX US:USD UY:UYU UZ:UZS VA:EUR VC:XCD VE:VES VN:VND VU:VUV ' +
+      'WS:WST XK:EUR YE:YER ZA:ZAR ZM:ZMW ZW:ZWG'
+    ).split(' ').map(par => par.split(':')));
+
+    const nazvyZemi = new Intl.DisplayNames(['cs'], { type: 'region' });
+    const nazvyMen = new Intl.DisplayNames(['cs'], { type: 'currency' });
+    const DALSI_NAZVY_MEN = { XCG: 'karibský gulden', ZWG: 'zimbabwský zlatý' };
+    const nazevMeny = kod => DALSI_NAZVY_MEN[kod] ?? nazvyMen.of(kod);
+
+    function nactiJson(klic) {
+      try {
+        return JSON.parse(localStorage.getItem(klic));
+      } catch {
+        return null;
+      }
+    }
+
+    function ulozJson(klic, hodnota) {
+      try { localStorage.setItem(klic, JSON.stringify(hodnota)); } catch { /* nevadí */ }
+    }
+
+    const znamKurz = mena => kurzy.rates[mena] > 0;
+
+    // ---------- převody jednotek ----------
+    // jednotka: kód → [název, kolik základních jednotek to je]
+    const JEDNOTKY = {
+      objem: { // základ litr
+        jednotky: {
+          'ml': ['mililitr', 0.001],
+          'cl': ['centilitr', 0.01],
+          'dl': ['decilitr', 0.1],
+          'l': ['litr', 1],
+          'hl': ['hektolitr', 100],
+          'cm³': ['centimetr krychlový', 0.001],
+          'dm³': ['decimetr krychlový', 1],
+          'm³': ['metr krychlový', 1000],
+          'US pt': ['americká pinta', 0.473176473],
+          'UK pt': ['britská pinta', 0.56826125],
+          'US gal': ['americký galon', 3.785411784],
+          'UK gal': ['britský galon', 4.54609],
+        },
+        vychozi: ['l', 'ml'],
+      },
+      obsah: { // základ metr čtvereční
+        jednotky: {
+          'mm²': ['milimetr čtvereční', 1e-6],
+          'cm²': ['centimetr čtvereční', 1e-4],
+          'dm²': ['decimetr čtvereční', 0.01],
+          'm²': ['metr čtvereční', 1],
+          'a': ['ar', 100],
+          'ha': ['hektar', 10000],
+          'km²': ['kilometr čtvereční', 1e6],
+          'ac': ['akr', 4046.8564224],
+        },
+        vychozi: ['m²', 'cm²'],
+      },
+      delka: { // základ metr
+        jednotky: {
+          'mm': ['milimetr', 0.001],
+          'cm': ['centimetr', 0.01],
+          'dm': ['decimetr', 0.1],
+          'm': ['metr', 1],
+          'km': ['kilometr', 1000],
+          'in': ['palec', 0.0254],
+          'ft': ['stopa', 0.3048],
+          'yd': ['yard', 0.9144],
+          'mi': ['míle', 1609.344],
+        },
+        vychozi: ['m', 'cm'],
+      },
+      rychlost: { // základ metr za sekundu
+        jednotky: {
+          'm/s': ['metr za sekundu', 1],
+          'm/min': ['metr za minutu', 1 / 60],
+          'km/min': ['kilometr za minutu', 1000 / 60],
+          'km/h': ['kilometr za hodinu', 1000 / 3600],
+          'mph': ['míle za hodinu', 1609.344 / 3600],
+          'kn': ['uzel (námořní míle za hodinu)', 1852 / 3600],
+        },
+        vychozi: ['km/h', 'm/s'],
+      },
+      cas: { // základ sekunda
+        jednotky: {
+          'ms': ['milisekunda', 0.001],
+          's': ['sekunda', 1],
+          'min': ['minuta', 60],
+          'h': ['hodina', 3600],
+          'd': ['den', 86400],
+          'týd': ['týden', 604800],
+          'měs': ['měsíc (1/12 roku)', 31536000 / 12],
+          'r':['rok (365 dní)', 31536000],
+          'přest. r': ['přestupný rok (366 dní)', 31622400],
+        },
+        vychozi: ['h', 'min'],
+      },
+      hmotnost: { // základ kilogram
+        jednotky: {
+          'mg': ['miligram', 1e-6],
+          'g': ['gram', 0.001],
+          'dkg': ['dekagram', 0.01],
+          'kg': ['kilogram', 1],
+          'q': ['metrický cent', 100],
+          't': ['tuna', 1000],
+          'oz': ['unce', 0.028349523125],
+          'lb': ['libra', 0.45359237],
+          'st': ['kámen (14 liber)', 6.35029318],
+        },
+        vychozi: ['kg', 'g'],
+      },
+    };
+    const JEDNOTKY_KLIC = 'kalkulacka.jednotky';
+    let paryJednotek = nactiJson(JEDNOTKY_KLIC) || {};
+    const presne = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 10 });
+
+    // ---------- společné pro převody měn i jednotek ----------
+    const jePrevod = () => rezim === 'meny' || rezim in JEDNOTKY;
+
+    // dvojice [z čeho, na co] pro aktuální převod
+    function par() {
+      if (rezim === 'meny') return [menaZdroj, menaCil];
+      // uložená dvojice platí, jen pokud obě jednotky pořád existují
+      const ulozeny = paryJednotek[rezim];
+      const jednotky = JEDNOTKY[rezim].jednotky;
+      return ulozeny && ulozeny.every(j => j in jednotky) ? ulozeny : JEDNOTKY[rezim].vychozi;
+    }
+
+    function nastavPar(z, na) {
+      if (rezim === 'meny') {
+        [menaZdroj, menaCil] = [z, na];
+        ulozJson(MENY_KLIC, [z, na]);
+      } else {
+        paryJednotek[rezim] = [z, na];
+        ulozJson(JEDNOTKY_KLIC, paryJednotek);
+      }
+    }
+
+    const nazevPolozky = kod => rezim === 'meny' ? nazevMeny(kod) : JEDNOTKY[rezim].jednotky[kod][0];
+    const znamPrevod = (z, na) => rezim !== 'meny' || (znamKurz(z) && znamKurz(na));
+
+    function preved(v, z, na) {
+      if (rezim === 'meny') return v / kurzy.rates[z] * kurzy.rates[na];
+      const j = JEDNOTKY[rezim].jednotky;
+      return v * j[z][1] / j[na][1];
+    }
+
+    function vykresliPrevod() {
+      const [z, na] = par();
+      const meny = rezim === 'meny';
+      $('zdrojKod').textContent = z;
+      $('zdrojNazev').textContent = nazevPolozky(z);
+      $('cilKod').textContent = na;
+      $('cilNazev').textContent = nazevPolozky(na);
+      $('zdrojCastka').textContent = chyba ?? (textPolozek(koren.polozky) || '0');
+      $('vybratMenu').textContent = meny ? 'Vybrat měnu ▾' : 'Vybrat jednotku ▾';
+      $('zdrojMena').title = meny ? 'Vybrat měnu, ze které se převádí' : 'Vybrat jednotku, ze které se převádí';
+      $('cilMena').title = meny ? 'Vybrat měnu, na kterou se převádí' : 'Vybrat jednotku, na kterou se převádí';
+      $('prohoditMeny').title = meny ? 'Prohodit měny' : 'Prohodit jednotky';
+
+      // převádí se hodnota výrazu, takže jde i 100 + 250
+      let v = null;
+      try {
+        v = koren.polozky.length ? hodnotaPolozek(koren.polozky) : 0;
+      } catch {
+        // nedopsaný výraz, třeba „2 × (“
+      }
+      const znamy = znamPrevod(z, na);
+      $('cilCastka').textContent = v === null || chyba !== null || !znamy
+        ? '—'
+        : (meny ? penize : presne).format(preved(v, z, na));
+
+      // poměr se ukáže tak, aby vyšel aspoň 1: „1 EUR = 24,50 CZK“, ne „1 CZK = 0,04 EUR“
+      let info = 'kurz této měny se nepodařilo stáhnout';
+      if (znamy) {
+        const jeden = preved(1, z, na);
+        const format = meny ? kurzFormat : presne;
+        info = jeden >= 1
+          ? '1 ' + z + ' = ' + format.format(jeden) + ' ' + na
+          : '1 ' + na + ' = ' + format.format(1 / jeden) + ' ' + z;
+        if (meny) {
+          info += kurzy.datum
+            ? ' · kurz k ' + kurzy.datum.split('-').reverse().map(Number).join('. ')
+            : ' · orientační kurz';
+        }
+      }
+      $('kurzText').textContent = info;
+      $('zdrojKurzu').hidden = !meny;
+
+      // u jednotek se ukáže výsledek ve všech ostatních jednotkách
+      const seznam = $('vsechnyJednotky');
+      seznam.innerHTML = '';
+      if (!meny) {
+        const pocet = Object.keys(JEDNOTKY[rezim].jednotky).length - 1;
+        $('displej').style.setProperty?.('--radku', pocet);
+        $('displej').style.setProperty?.('--radku2', Math.ceil(pocet / 2));
+        Object.entries(JEDNOTKY[rezim].jednotky).forEach(([kod, [nazev]]) => {
+          if (kod === z) return;
+          const b = document.createElement('b');
+          b.textContent = kod;
+          const n = document.createElement('small');
+          n.textContent = nazev;
+          const h = document.createElement('span');
+          h.textContent = v === null || chyba !== null ? '—' : presne.format(preved(v, z, kod));
+          seznam.append(b, n, h);
+        });
+      }
+    }
+
+    function prohodit() {
+      const [z, na] = par();
+      nastavPar(na, z);
+      otoceniSipek += 180;
+      document.querySelector('.prohodit svg').style.transform = 'rotate(' + otoceniSipek + 'deg)';
+      vykresli();
+    }
+
+    // aktuální kurzy se stáhnou jednou za otevření stránky; bez internetu zůstanou uložené
+    async function stahniKurzy() {
+      if (kurzyStazeny) return;
+      kurzyStazeny = true;
+      try {
+        const odpoved = await fetch(KURZY_ADRESA);
+        const data = await odpoved.json();
+        if (data?.result === 'success' && data.rates?.CZK > 0) {
+          const datum = new Date(data.time_last_update_unix * 1000).toISOString().slice(0, 10);
+          kurzy = { rates: data.rates, datum };
+          ulozJson(KURZY_KLIC, kurzy);
+          if (rezim === 'meny') {
+            vykresli();
+            if (vyberMenyOtevreny()) vykresliSeznam();
+          }
+        }
+      } catch {
+        kurzyStazeny = false; // zkusí to znovu při dalším otevření převodu
+      }
+    }
+
+    // ---------- výběr měny nebo jednotky ----------
+    // malá tabulka: u měn země podle abecedy s vyhledávačem, u jednotek jejich seznam
+    const vyberMenyEl = $('vyberMeny');
+    const hledatMenuEl = $('hledatMenu');
+    const seznamMenEl = $('seznamMen');
+    const bezDiakritiky = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+    const ZEME = Object.entries(ZEME_MENY)
+      .map(([kodZeme, mena]) => {
+        const zeme = nazvyZemi.of(kodZeme);
+        const nazev = nazevMeny(mena);
+        return { zeme, mena, nazev, hledani: bezDiakritiky(zeme + ' ' + mena + ' ' + nazev) };
+      })
+      .sort((a, b) => a.zeme.localeCompare(b.zeme, 'cs'));
+
+    // položky tabulky: { text, kod, popis }
+    function polozkyVyberu() {
+      if (rezim !== 'meny') {
+        return Object.entries(JEDNOTKY[rezim].jednotky)
+          .map(([kod, [nazev]]) => ({ text: nazev, kod, popis: nazev }));
+      }
+      const hledam = bezDiakritiky(hledatMenuEl.value.trim());
+      return ZEME
+        .filter(z => znamKurz(z.mena) && (!hledam || z.hledani.includes(hledam)))
+        .map(z => ({ text: z.zeme, kod: z.mena, popis: z.nazev }));
+    }
+
+    // radek = 'zdroj' (horní) nebo 'cil' (spodní); kotva = tlačítko, pod kterým tabulka vyjede
+    let vybiranyRadek = 'cil';
+
+    function vykresliSeznam() {
+      seznamMenEl.innerHTML = '';
+      const polozky = polozkyVyberu();
+      if (polozky.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'nic';
+        li.textContent = 'Nic nenalezeno';
+        seznamMenEl.appendChild(li);
+        return;
+      }
+      const [z, na] = par();
+      polozky.forEach(p => {
+        const li = document.createElement('li');
+        li.classList.toggle('vybrana', p.kod === (vybiranyRadek === 'zdroj' ? z : na));
+        li.title = p.popis;
+        const text = document.createElement('span');
+        text.textContent = p.text;
+        const kod = document.createElement('span');
+        kod.className = 'kod';
+        kod.textContent = p.kod;
+        li.append(text, kod);
+        li.addEventListener('click', () => zvolPolozku(p.kod));
+        seznamMenEl.appendChild(li);
+      });
+    }
+
+    function otevriVyber(radek, kotva) {
+      const meny = rezim === 'meny';
+      vybiranyRadek = radek;
+      $('vyberMenyNadpis').textContent = meny
+        ? (radek === 'zdroj' ? 'Převádět z měny' : 'Převádět na měnu')
+        : 'Vybrat jednotku';
+      hledatMenuEl.hidden = !meny;
+      const r = kotva.getBoundingClientRect();
+      const sirka = Math.min(meny ? 360 : 260, window.innerWidth - 24);
+      const vlevo = Math.min(Math.max(12, r.left + r.width / 2 - sirka / 2), window.innerWidth - sirka - 12);
+      vyberMenyEl.style.width = sirka + 'px';
+      vyberMenyEl.style.left = vlevo + 'px';
+      vyberMenyEl.style.top = (r.bottom + 6) + 'px';
+      vyberMenyEl.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 18) + 'px';
+      hledatMenuEl.value = '';
+      vykresliSeznam();
+      vyberMenyEl.classList.add('otevreny');
+      seznamMenEl.scrollTop = 0;
+      if (meny) {
+        // na mobilu by se hned vysunula klávesnice, proto fokus jen s myší
+        if (window.matchMedia('(pointer: fine)').matches) hledatMenuEl.focus();
+        stahniKurzy();
+      }
+    }
+
+    function zavriVyberMeny() {
+      vyberMenyEl.classList.remove('otevreny');
+      hledatMenuEl.blur();
+    }
+
+    function vyberMenyOtevreny() {
+      return vyberMenyEl.classList.contains('otevreny');
+    }
+
+    function zvolPolozku(kod) {
+      const [z, na] = par();
+      const vDruhemRadku = vybiranyRadek === 'zdroj' ? na : z;
+      if (rezim !== 'meny') nastavPar(kod, kod === na ? z : na); // u jednotek se vybírá jen ta horní
+      else if (kod === vDruhemRadku) nastavPar(na, z); // stejná jako v druhém řádku: prohodí se
+      else if (vybiranyRadek === 'zdroj') nastavPar(kod, na);
+      else nastavPar(z, kod);
+      zavriVyberMeny();
+      vykresli();
+    }
+
+    // ---------- vysoká čísla ----------
+    // české názvy podle dlouhé škály: -ilion = 10^(6n), -iliarda = 10^(6n + 3)
+    const nazvane = (nazev, exponent) => ({ nazev, exponent });
+    const VELKA_CISLA = [
+      ...[['bil', 12], ['tril', 18], ['kvadril', 24], ['kvintil', 30], ['sextil', 36],
+          ['septil', 42], ['oktil', 48], ['nonil', 54], ['decil', 60]].flatMap(([zaklad, n]) =>
+        [nazvane(zaklad + 'ion', n), nazvane(zaklad + 'iarda', n + 3)]),
+      ...[['undecilion', 66], ['duodecilion', 72], ['tredecilion', 78], ['kvatuordecilion', 84],
+          ['kvindecilion', 90], ['sexdecilion', 96], ['googol', 100], ['septendecilion', 102],
+          ['oktodecilion', 108], ['novemdecilion', 114], ['vigintilion', 120], ['trigintilion', 180],
+          ['kvadragintilion', 240], ['kvinkvagintilion', 300], ['sexagintilion', 360],
+          ['septuagintilion', 420], ['oktogintilion', 480], ['nonagintilion', 540],
+          ['centilion', 600]].map(([nazev, n]) => nazvane(nazev, n)),
+      // tahle čísla se do kalkulačky nevejdou, zapisují se jinak než mocninou deseti
+      { nazev: 'googolplex', hodnota: '10<sup>googol</sup>', popis: 'jednička a googol nul' },
+      { nazev: 'Skewesovo číslo', hodnota: '≈ 10<sup>10<sup>10<sup>34</sup></sup></sup>', popis: 'z teorie prvočísel' },
+      { nazev: 'Moserovo číslo', hodnota: '2 v megagonu', popis: 'Steinhausův–Moserův zápis mnohoúhelníky' },
+      { nazev: 'Grahamovo číslo', hodnota: 'g<sub>64</sub>', popis: 'zapisuje se Knuthovými šipkami 3↑↑↑↑3…' },
+      { nazev: 'TREE(3)', hodnota: 'TREE(3)', popis: 'z teorie grafů, mnohem větší než Grahamovo číslo' },
+      { nazev: 'Loaderovo číslo', hodnota: 'D<sup>5</sup>(99)', popis: 'výsledek programu loader.c' },
+      { nazev: 'Rayovo číslo', hodnota: 'Rayo(10<sup>100</sup>)',
+        popis: 'větší než každé číslo, které jde popsat googolem znaků v jazyce teorie množin' },
+    ];
+    const MAX_EXPONENT = 307; // větší mocninu deseti kalkulačka neumí
+
+    const HORNI_INDEX = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '-': '⁻' };
+    const hornimIndexem = n => [...String(n)].map(c => HORNI_INDEX[c] ?? '').join('');
+    const celaCisla = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 10 });
+
+    // čísla se v tomhle režimu píšou celá s mezerami po třech číslicích, obrovská jako 2,5 × 10³⁰
+    function formatujVysoke(text) {
+      const n = Number(Number(text).toPrecision(12));
+      if (Math.abs(n) < 1e21) return celaCisla.format(n).replace('-', '−');
+      const [m, e] = n.toExponential().split('e');
+      const mocnina = '10' + hornimIndexem(Number(e));
+      if (Math.abs(Number(m)) === 1) return (n < 0 ? '−' : '') + mocnina;
+      return m.replace('.', ',').replace('-', '−') + ' × ' + mocnina;
+    }
+    // rozepsané číslo „1000000.5“ → „1 000 000,5“
+    function seskup(s) {
+      const [cele, desetinne] = s.split('.');
+      const skupiny = cele.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+      return textCisla(desetinne === undefined ? skupiny : skupiny + '.' + desetinne);
+    }
+
+    // ---------- číslo slovy ----------
+    const JEDNOTKY_SLOVY = ['', 'jedna', 'dva', 'tři', 'čtyři', 'pět', 'šest', 'sedm', 'osm', 'devět'];
+    const NACTKY = ['deset', 'jedenáct', 'dvanáct', 'třináct', 'čtrnáct', 'patnáct', 'šestnáct', 'sedmnáct', 'osmnáct', 'devatenáct'];
+    const DESITKY = ['', '', 'dvacet', 'třicet', 'čtyřicet', 'padesát', 'šedesát', 'sedmdesát', 'osmdesát', 'devadesát'];
+    const STOVKY = ['', 'sto', 'dvě stě', 'tři sta', 'čtyři sta', 'pět set', 'šest set', 'sedm set', 'osm set', 'devět set'];
+
+    // 1–999 slovy; rod podle slova za číslem: m = jeden milion, dva miliony; z = jedna miliarda, dvě miliardy
+    function trojiceSlovy(h, rod) {
+      const s = Math.floor(h / 100), d = Math.floor(h / 10) % 10, j = h % 10;
+      const casti = [STOVKY[s]];
+      if (d === 1) casti.push(NACTKY[j]);
+      else {
+        casti.push(DESITKY[d]);
+        if (h === 1 && rod === 'm') casti.push('jeden');
+        else if (j === 2 && rod === 'z') casti.push('dvě');
+        else casti.push(JEDNOTKY_SLOVY[j]);
+      }
+      return casti.filter(Boolean).join(' ');
+    }
+
+    // názvy podle dlouhé škály: 10^(6n) = n-ilion, 10^(6n + 3) = n-iliarda
+    const PREDPONY = ['', 'mi', 'bi', 'tri', 'kvadri', 'kvinti', 'sexti', 'septi', 'okti', 'noni'];
+    const PREDPONY_JEDNOTEK = ['', 'un', 'duo', 'tre', 'kvatuor', 'kvin', 'sex', 'septen', 'okto', 'novem'];
+    const PREDPONY_DESITEK = ['', 'deci', 'viginti', 'triginti', 'kvadraginti', 'kvinkvaginti'];
+    const predpona = n => n < 10 ? PREDPONY[n] : PREDPONY_JEDNOTEK[n % 10] + PREDPONY_DESITEK[Math.floor(n / 10)];
+
+    // celé číslo (BigInt) slovy: „dva biliony pět set miliard“
+    function celeSlovy(n) {
+      if (n === 0n) return 'nula';
+      const casti = [];
+      for (let g = 0; n > 0n; g++, n /= 1000n) {
+        const h = Number(n % 1000n);
+        if (h === 0) continue;
+        const tvar = h === 1 ? 0 : h <= 4 ? 1 : 2;
+        if (g === 0) casti.unshift(trojiceSlovy(h, ''));
+        else if (g === 1) casti.unshift(h === 1 ? 'tisíc' : trojiceSlovy(h, 'm') + ' ' + ['tisíc', 'tisíce', 'tisíc'][tvar]);
+        else {
+          const iarda = g % 2 === 1;
+          const zaklad = predpona(g >> 1) + (iarda ? 'liarda' : 'lion');
+          const tvary = iarda ? [zaklad, zaklad.slice(0, -1) + 'y', zaklad.slice(0, -1)] : [zaklad, zaklad + 'y', zaklad + 'ů'];
+          casti.unshift(trojiceSlovy(h, iarda ? 'z' : 'm') + ' ' + tvary[tvar]);
+        }
+      }
+      return casti.join(' ');
+    }
+    // „dvě desetiny“, „dvě celé“ – před ženským rodem
+    const zenskySlovy = n => n === 2 ? 'dvě' : celeSlovy(BigInt(n));
+
+    // celé číslo z Number bez nepřesností na konci (1e30 → přesně 1 a 30 nul)
+    function presneCele(x) {
+      const [m, e] = Number(x.toPrecision(15)).toExponential().split('e');
+      const cislice = m.replace('.', '');
+      const posun = Number(e) - (cislice.length - 1);
+      return posun >= 0 ? BigInt(cislice) * 10n ** BigInt(posun) : BigInt(Math.round(x));
+    }
+
+    // „minus tři celé dvacet pět setin“, velká desetinná čísla zaokrouhlí na celá
+    function cisloSlovy(v) {
+      if (!Number.isFinite(v)) return '';
+      const znamenko = v < 0 ? 'minus ' : '';
+      const abs = Math.abs(v);
+      if (Number.isInteger(abs) || abs >= 1e6) {
+        return (Number.isInteger(abs) ? '' : 'přibližně ') + znamenko + celeSlovy(presneCele(Math.round(abs)));
+      }
+      const zaokrouhlene = Number(abs.toFixed(3));
+      const priblizne = zaokrouhlene === abs ? '' : 'přibližně ';
+      const [cele, desetinne] = String(zaokrouhlene).split('.');
+      const c = Number(cele);
+      if (desetinne === undefined) return priblizne + znamenko + celeSlovy(BigInt(c));
+      const d = Number(desetinne);
+      const tvar = n => n === 1 ? 0 : n >= 2 && n <= 4 ? 1 : 2;
+      const celych = ['celá', 'celé', 'celých'][c === 0 ? 0 : tvar(c)];
+      const dilu = [['desetina', 'desetiny', 'desetin'], ['setina', 'setiny', 'setin'],
+                    ['tisícina', 'tisíciny', 'tisícin']][desetinne.length - 1][tvar(d)];
+      return `${priblizne}${znamenko}${zenskySlovy(c)} ${celych} ${zenskySlovy(d)} ${dilu}`;
+    }
+
+    // ---------- seznam vysokých čísel ----------
+    const ZAPIS_KLIC = 'kalkulacka.zapisVelkych';
+    let zapisVelkych = 'cislovky'; // 'slovy' nebo 'cislovky'
+    try { if (localStorage.getItem(ZAPIS_KLIC) === 'slovy') zapisVelkych = 'slovy'; } catch { /* nevadí */ }
+
+    const velkaCislaEl = $('velkaCisla');
+    VELKA_CISLA.forEach(c => {
+      const radek = document.createElement('button');
+      const vejdeSe = c.exponent !== undefined && c.exponent <= MAX_EXPONENT;
+      if (c.exponent === undefined) radek.classList.add('zvlastni');
+      // slovy: název a popis; číslovkami: mocnina deseti a (do 10³⁰) celé číslo
+      const slovy = document.createElement('span');
+      slovy.className = 'slovy-cast';
+      slovy.innerHTML = `<b>${c.nazev}</b><small>${c.popis ?? `jednička a ${c.exponent} nul`}</small>`;
+      const cisly = document.createElement('span');
+      cisly.className = 'cisly-cast';
+      if (c.exponent === undefined) cisly.innerHTML = `<b>${c.hodnota}</b><small>${c.nazev}</small>`;
+      else cisly.innerHTML = `<b>10<sup>${c.exponent}</sup></b><small>` +
+        (c.exponent <= 30 ? seskup('1' + '0'.repeat(c.exponent)) : `1 a ${c.exponent} nul`) + '</small>';
+      radek.append(slovy, cisly);
+      radek.title = vejdeSe ? 'Vložit do příkladu' : 'Vložit do příkladu (spočítat se nedá, je moc velké)';
+      radek.addEventListener('click', () => {
+        if (vejdeSe) vlozHodnotu('1e' + c.exponent);
+        else vlozUzel({ typ: 'obri', c, nahradit: true }); // jde napsat, ale ne spočítat
+      });
+      c.el = radek;
+      velkaCislaEl.appendChild(radek);
+    });
+
+    // slovy: pod číslem je napsané slovy; v seznamu je zvýrazněný řádek, kam číslo patří
+    function vykresliVelka() {
+      const p = posledni();
+      const obri = chyba === null && p?.typ === 'obri' ? p.c : null;
+      const v = chyba === null ? hodnotaNaDispleji() : null;
+      let slovy = '';
+      if (obri) slovy = popisObrihoVysledku(p); // obří číslo se slovy napsat nedá, ukáže se, co je zač
+      else if (chyba === null && p?.typ === 'maly') slovy = p.znamenko > 0 ? 'o maličko víc než nula' : 'o maličko méně než nula';
+      else if (v !== null) slovy = cisloSlovy(v);
+      $('nazevCisla').textContent = zapisVelkych === 'slovy' ? slovy : '';
+      const abs = Math.abs(v ?? 0);
+      const aktualni = obri ??
+        [...VELKA_CISLA].reverse().find(c => c.exponent !== undefined && abs >= 10 ** c.exponent * (1 - 1e-12));
+      VELKA_CISLA.forEach(c => {
+        const ma = c === aktualni;
+        if (ma && !c.el.classList.contains('aktualni')) c.el.scrollIntoView?.({ block: 'nearest' });
+        c.el.classList.toggle('aktualni', ma);
+      });
+    }
+
+    // ---------- počítání s obřími čísly ----------
+    // Obří číslo X (googolplex … Rayovo číslo) se spočítat nedá, ale dá se poznat, co je větší:
+    // hodnota { c, k, z } znamená k × X a k tomu něco nepatrného se znaménkem z
+    // (0 = nic, 1 = trochu víc, −1 = trochu méně, NaN = nedá se říct). k = ±Infinity: „mnohem víc než X“.
+    // Normální čísla jsou proti obřím nepatrná a menší obří číslo je nepatrné proti většímu.
+    const NEDA_SE = 'Tohle se spočítat nedá';
+    const poradiObriho = c => VELKA_CISLA.indexOf(c);
+    const jeObri = x => typeof x === 'object' && 'c' in x;
+    function spojZbytky(z1, z2) {
+      if (z1 === 0) return z2;
+      if (z2 === 0) return z1;
+      return z1 === z2 ? z1 : NaN;
+    }
+    function obriKrat(a, n) {
+      if (n === 0) return 0;
+      return { c: a.c, k: a.k * n, z: a.z * Math.sign(n) };
+    }
+    function zkontrolujObri(v) {
+      if (!jeObri(v)) return v;
+      chybaKdyz(Number.isNaN(v.k) || Number.isNaN(v.z), NEDA_SE);
+      return v;
+    }
+    function binarniObri(op, a, b) {
+      if (a?.maly !== undefined || b?.maly !== undefined) chybaKdyz(true, NEDA_SE);
+      if (!jeObri(a) && !jeObri(b)) return zkontroluj(binarni(op, a, b));
+      switch (op) {
+        case '-': return binarniObri('+', a, jeObri(b) ? obriKrat(b, -1) : -b);
+        case '+': {
+          if (!jeObri(a)) [a, b] = [b, a];
+          if (!jeObri(b)) return zkontrolujObri({ ...a, z: spojZbytky(a.z, Math.sign(b)) });
+          if (a.c === b.c) {
+            const k = a.k + b.k, z = spojZbytky(a.z, b.z);
+            if (k === 0) { chybaKdyz(z !== 0, NEDA_SE); return 0; } // Rayo − Rayo = 0
+            return zkontrolujObri({ c: a.c, k, z });
+          }
+          const [vetsi, mensi] = poradiObriho(a.c) > poradiObriho(b.c) ? [a, b] : [b, a];
+          return zkontrolujObri({ ...vetsi, z: spojZbytky(vetsi.z, Math.sign(mensi.k)) });
+        }
+        case '*': {
+          if (!jeObri(a)) [a, b] = [b, a];
+          if (!jeObri(b)) return zkontrolujObri(obriKrat(a, b));
+          const vetsi = poradiObriho(a.c) >= poradiObriho(b.c) ? a : b;
+          return { c: vetsi.c, k: Math.sign(a.k * b.k) * Infinity, z: 0 };
+        }
+        case '/': {
+          if (!jeObri(b)) {
+            chybaKdyz(b === 0, 'Nelze dělit nulou');
+            return zkontrolujObri(obriKrat(a, 1 / b));
+          }
+          if (!jeObri(a)) return a === 0 ? 0 : { maly: Math.sign(a) * Math.sign(b.k) }; // 1 ÷ Rayo
+          const znamenko = Math.sign(a.k * b.k);
+          if (a.c === b.c) { // Rayo ÷ Rayo = 1
+            chybaKdyz(a.z !== 0 || b.z !== 0 || !Number.isFinite(a.k) || !Number.isFinite(b.k), NEDA_SE);
+            return a.k / b.k;
+          }
+          if (poradiObriho(a.c) < poradiObriho(b.c)) return { maly: znamenko };
+          // větší ÷ menší: pořád obří, ale méně než to větší
+          return Number.isFinite(a.k) ? { c: a.c, k: znamenko, z: -znamenko } : { c: a.c, k: znamenko * Infinity, z: 0 };
+        }
+      }
+      chybaKdyz(true, NEDA_SE);
+    }
+    function obriUzlu(u) {
+      switch (u.typ) {
+        case 'obri': return { c: u.c, k: u.k ?? 1, z: u.z ?? 0 };
+        case 'maly': return chybaKdyz(true, NEDA_SE);
+        case 'zavorky': return obriPolozek(u.polozky);
+        case 'neg': { const v = obriUzlu(u.arg); return jeObri(v) ? obriKrat(v, -1) : -v; }
+        default: return hodnotaUzlu(u);
+      }
+    }
+    function obriPolozek(polozky) {
+      return vyhodnot(polozky, obriUzlu, binarniObri);
+    }
+    function uzelObriho(v) {
+      if (v.maly !== undefined) return { typ: 'maly', znamenko: v.maly };
+      return { typ: 'obri', c: v.c, k: v.k, z: v.z };
+    }
+
+    // „Rayo(10¹⁰⁰)“, „2 × TREE(3)“, „> g₆₄“ (zápisem), nebo „víc než Rayovo číslo“ (slovy)
+    function textObriho(u, zapisem) {
+      const k = u.k ?? 1;
+      const jmeno = zapisem ? u.c.hodnota : u.c.nazev;
+      const vztah = Number.isFinite(k) ? (u.z ?? 0) : Math.sign(k);
+      let t;
+      if (!Number.isFinite(k) || k === 1) t = (k < 0 ? '−' : '') + jmeno;
+      else t = (k === -1 ? '−' : formatujVysoke(String(k)) + ' × ') + jmeno;
+      if (vztah > 0) return (zapisem ? '> ' : 'víc než ') + t;
+      if (vztah < 0) return (zapisem ? '< ' : 'méně než ') + t;
+      return t;
+    }
+
+    // samotné obří číslo: co je zač; výsledek s ním: jak moc se od něj liší
+    function popisObrihoVysledku(u) {
+      const k = u.k ?? 1, z = u.z ?? 0;
+      if (!Number.isFinite(k)) return 'je to mnohem větší číslo, ale bez tak velkého názvu';
+      if (z > 0) return 'to ostatní je proti němu tak malé, že výsledek je jen o maličko víc';
+      if (z < 0) return 'to ostatní je proti němu tak malé, že výsledek je jen o maličko méně';
+      return k === 1 ? u.c.popis : '';
+    }
+
+    // ---------- písemné počítání ----------
+    // Příklad se kreslí do čtverečkovaného sešitu: každá číslice ve svém čtverečku, desetinná čárka na hraně
+    // za jednotkami. Sčítání (i víc čísel), odčítání, násobení a dělení, s celými i desetinnými kladnými čísly.
+    const pisemneEl = $('pisemne');
+    const DELENI_MIST = 4; // když dělení s desetinnými čísly nevychází, počítá se na tolik desetinných míst
+
+    // desetinné číslo: v = číslice bez čárky, d = počet desetinných míst (12,50 → { v: 1250n, d: 2 })
+    function desCislo(s) {
+      const [cele, des = ''] = s.split('.');
+      return { v: BigInt((cele || '0') + des), d: des.length };
+    }
+    const naMista = (n, d) => n.v * 10n ** BigInt(d - n.d); // to samé číslo s d desetinnými místy
+    // „12,50“, „0,06“, „−3“
+    function textDes(v, d) {
+      const minus = v < 0n;
+      let s = (minus ? -v : v).toString().padStart(d + 1, '0');
+      if (d) s = s.slice(0, -d) + ',' + s.slice(-d);
+      return (minus ? '−' : '') + s;
+    }
+    const textCislaP = n => textDes(n.v, n.d);
+    // výsledek pro další počítání a historii: s tečkou a bez nul na konci
+    function hodnotaDes(v, d) {
+      let s = textDes(v, d).replace(',', '.').replace('−', '-');
+      if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
+      return s === '-0' ? '0' : s;
+    }
+    const textHodnoty = (v, d) => hodnotaDes(v, d).replace('.', ',').replace('-', '−');
+    const mist = n => `${n} ${n === 1 ? 'desetinné místo' : n < 5 ? 'desetinná místa' : 'desetinných míst'}`;
+    const mista = n => n === 1 ? 'místo' : n < 5 ? 'místa' : 'míst';
+
+    // rozbor příkladu: { druh, cisla } nebo { chyba }; na konci rozepsaného příkladu může být operace
+    // (pak je poslední číslo null – teprve se napíše)
+    function rozborPisemne(polozky) {
+      const cisla = [];
+      const operace = [];
+      for (const x of polozky) {
+        if (!jeUzel(x)) { operace.push(x); continue; }
+        if (x.typ !== 'cislo') return { chyba: 'Písemně počítám jen s čísly: plus, mínus, krát a děleno.' };
+        if (x.s.startsWith('-')) return { chyba: 'Písemně počítám jen s kladnými čísly.' };
+        if (!/^\d*\.?\d*$/.test(x.s)) return { chyba: 'Písemně neumím čísla zapsaná s exponentem.' };
+        cisla.push(desCislo(x.s));
+      }
+      if (operace.length > cisla.length - 1) cisla.push(null);
+      const druh = operace[0] ?? '+';
+      if (!['+', '-', '*', '/'].includes(druh) || operace.some(o => o !== druh)) {
+        return { chyba: 'Písemně počítám jen jeden druh příkladu: plus, mínus, krát, nebo děleno.' };
+      }
+      if (druh !== '+' && operace.length > 1) {
+        return { chyba: 'Mínus, krát a děleno počítám písemně jen se dvěma čísly.' };
+      }
+      return { druh, cisla };
+    }
+
+    // dělení: když má dělitel desetinnou čárku, posune se u obou čísel tak, aby byl dělitel celé číslo.
+    // S desetinnými čísly se pak k dělenci připisují nuly a dělí se dál za čárkou, dokud zbytek není nula
+    // (nejvýš na DELENI_MIST desetinných míst, nebo kolik jich má dělenec). Celá čísla se dělí se zbytkem.
+    function pripravDeleni(a, b) {
+      const posun = b.d;
+      const A = a.d >= posun ? { v: a.v, d: a.d - posun } : { v: naMista(a, posun), d: 0 };
+      const B = b.v;
+      const desetinne = a.d > 0 || b.d > 0;
+      let D = A.v, dA = A.d;
+      const limit = Math.max(A.d, DELENI_MIST);
+      if (desetinne) while (D % B !== 0n && dA < limit) { D *= 10n; dA++; }
+      const q = D / B, r = D % B;
+      return { posun, A, B, D, dA, q, r, desetinne, zaokr: q + (2n * r >= B ? 1n : 0n) };
+    }
+
+    // výsledek příkladu (s tečkou), u dělení celých čísel i zbytek, nebo null
+    function vysledekPisemne(polozky) {
+      const r = rozborPisemne(polozky);
+      if (r.chyba || r.cisla.includes(null)) return null;
+      const c = r.cisla;
+      if (c.length === 1) return { hodnota: hodnotaDes(c[0].v, c[0].d) };
+      const d = Math.max(...c.map(n => n.d));
+      switch (r.druh) {
+        case '+': return { hodnota: hodnotaDes(c.reduce((s, n) => s + naMista(n, d), 0n), d) };
+        case '-': return { hodnota: hodnotaDes(naMista(c[0], d) - naMista(c[1], d), d) };
+        case '*': return { hodnota: hodnotaDes(c[0].v * c[1].v, c[0].d + c[1].d) };
+        case '/': {
+          if (c[1].v === 0n) return null;
+          const p = pripravDeleni(c[0], c[1]);
+          if (!p.desetinne) return { hodnota: String(p.q), zbytek: String(p.r) };
+          if (p.r === 0n) return { hodnota: hodnotaDes(p.q, p.dA) };
+          return { hodnota: hodnotaDes(p.zaokr, p.dA), priblizne: true };
+        }
+      }
+    }
+
+    // sešit: řádky čtverečků; bunka = { t: text, c: třída, p: malá číslice (přenos), k: čárka za ní }
+    const prazdnyRadek = sirka => ({ bunky: Array.from({ length: sirka }, () => ({ t: '' })), trida: '' });
+    // buňky tak, aby poslední byla ve sloupci konec
+    function zapisBunky(radek, bunky, konec) {
+      bunky.forEach((b, i) => { radek.bunky[konec - bunky.length + 1 + i] = b; });
+      return radek;
+    }
+    const zapis = (radek, text, konec, c = '') => zapisBunky(radek, [...text].map(t => ({ t, c })), konec);
+    const cifra = (s, i) => Number(s[s.length - 1 - i] ?? 0); // i-tá číslice od konce
+    // čtverečky čísla zarovnaného na d desetinných míst: chybějící místa doplní šedými nulami
+    // (doplnit), nebo je nechá prázdná (když se příklad teprve píše)
+    function bunkyCisla(n, d = n?.d ?? 0, c = '', doplnit = true) {
+      if (!n) return [];
+      const bunky = [...n.v.toString().padStart(n.d + 1, '0')].map(t => ({ t, c }));
+      for (let i = n.d; i < d; i++) bunky.push(doplnit ? { t: '0', c: c + ' doplneno' } : { t: '' });
+      if (d && (n.d || doplnit)) bunky[bunky.length - d - 1].k = true;
+      return bunky;
+    }
+    // přenosy: malé číslice nad sloupci (sčítání), nebo jedničky mezi čísly (odčítání)
+    function radekPrenosu(sirka, delka, dalsiPrenos) {
+      const prenosy = prazdnyRadek(sirka);
+      let prenos = 0, nejaky = false;
+      for (let i = 0; i < delka; i++) {
+        if (prenos) { prenosy.bunky[sirka - 1 - i] = { p: String(prenos) }; nejaky = true; }
+        prenos = dalsiPrenos(i, prenos);
+      }
+      return nejaky ? prenosy : null;
+    }
+
+    // sčítání: čísla pod sebou zarovnaná podle čárky, přenosy nahoře, čára, součet
+    function pisemneScitani(cisla, hotovo) {
+      const plna = cisla.filter(Boolean);
+      const d = Math.max(...plna.map(n => n.d));
+      const soucet = hotovo ? { v: plna.reduce((s, n) => s + naMista(n, d), 0n), d } : null;
+      const bunky = cisla.map(n => bunkyCisla(n, d, '', hotovo));
+      const vysl = bunkyCisla(soucet, d);
+      const delka = Math.max(...bunky.map(b => b.length), vysl.length);
+      const sirka = delka + 1; // první sloupec je na znaménko
+      const radky = [];
+      if (hotovo) {
+        const cifry = plna.map(n => naMista(n, d).toString());
+        const prenosy = radekPrenosu(sirka, delka, (i, p) => Math.floor((cifry.reduce((a, c) => a + cifra(c, i), 0) + p) / 10));
+        if (prenosy) radky.push(prenosy);
+      }
+      bunky.forEach((b, i) => {
+        const r = zapisBunky(prazdnyRadek(sirka), b, sirka - 1);
+        if (i > 0) r.bunky[0] = { t: '+', c: 'znak' };
+        radky.push(r);
+      });
+      if (hotovo) radky.push({ ...zapisBunky(prazdnyRadek(sirka), vysl, sirka - 1), trida: 'cara konecny' });
+      return { radky };
+    }
+
+    // odčítání po česku: když číslice nestačí, půjčí se 10 a 1 se přičte k další číslici menšitele
+    function pisemneOdcitani(a, b, hotovo) {
+      const poznamky = [];
+      const d = Math.max(a.d, b?.d ?? 0);
+      let [m, s] = [a, b];
+      if (hotovo && naMista(a, d) < naMista(b, d)) {
+        [m, s] = [b, a];
+        poznamky.push(`${textCislaP(b)} je víc než ${textCislaP(a)}, proto počítám ${textCislaP(b)} − ${textCislaP(a)}` +
+          ` a výsledek má minus: −${textHodnoty(naMista(b, d) - naMista(a, d), d)}`);
+      }
+      const rozdil = hotovo ? { v: naMista(m, d) - naMista(s, d), d } : null;
+      const bm = bunkyCisla(m, d, '', hotovo), bs = bunkyCisla(s, d, '', hotovo), br = bunkyCisla(rozdil, d);
+      const delka = Math.max(bm.length, bs.length, br.length);
+      const sirka = delka + 1;
+      const radky = [zapisBunky(prazdnyRadek(sirka), bm, sirka - 1)];
+      if (hotovo) {
+        const cm = naMista(m, d).toString(), cs = naMista(s, d).toString();
+        const prenosy = radekPrenosu(sirka, delka, (i, p) => cifra(cm, i) < cifra(cs, i) + p ? 1 : 0);
+        if (prenosy) radky.push(prenosy);
+      }
+      const r = zapisBunky(prazdnyRadek(sirka), bs, sirka - 1);
+      r.bunky[0] = { t: '−', c: 'znak' };
+      radky.push(r);
+      if (hotovo) radky.push({ ...zapisBunky(prazdnyRadek(sirka), br, sirka - 1), trida: 'cara konecny' });
+      return { radky, poznamky };
+    }
+
+    // násobení: násobí se jako celá čísla (první činitel krát každá číslice druhého zprava, dílčí součiny
+    // posunuté, pak jejich součet) a ve výsledku se oddělí tolik desetinných míst, kolik mají činitelé dohromady
+    function pisemneNasobeni(a, b, hotovo) {
+      const poznamky = [];
+      const ca = a.v.toString(), cb = b ? b.v.toString() : '';
+      const desetin = a.d + (b?.d ?? 0);
+      const soucin = hotovo ? { v: a.v * b.v, d: desetin } : null;
+      const ba = bunkyCisla(a), bb = bunkyCisla(b), bs = bunkyCisla(soucin);
+      const dilci = hotovo && cb.length > 1
+        ? [...cb].reverse().map(c => c === '0' ? '0'.repeat(ca.length) : String(a.v * BigInt(c))) : [];
+      const delka = Math.max(ba.length, bb.length + 1, bs.length, ...dilci.map((p, j) => p.length + j));
+      const sirka = delka + 1;
+      const radky = [zapisBunky(prazdnyRadek(sirka), ba, sirka - 1)];
+      const r = zapisBunky(prazdnyRadek(sirka), bb, sirka - 1);
+      r.bunky[0] = { t: '×', c: 'znak' };
+      radky.push(r);
+      if (hotovo) {
+        dilci.forEach((p, j) => radky.push({ ...zapis(prazdnyRadek(sirka), p, sirka - 1 - j), trida: j === 0 ? 'cara' : '' }));
+        radky.push({ ...zapisBunky(prazdnyRadek(sirka), bs, sirka - 1), trida: 'cara konecny' });
+        if (desetin) {
+          const presne = textDes(soucin.v, desetin), kratce = textHodnoty(soucin.v, desetin);
+          poznamky.push(`Násobím bez čárek: ${ca} × ${cb} = ${soucin.v}. Činitelé mají dohromady ${mist(desetin)},` +
+            ` tolik jich oddělím čárkou i ve výsledku: ${presne}` + (kratce !== presne ? ` = ${kratce}` : ''));
+        }
+      }
+      return { radky, poznamky };
+    }
+
+    // dělení po česku: „847 : 3 = 282“, pod dělencem zbytky a k nim připsaná další číslice
+    function pisemneDeleni(a, b, hotovo) {
+      if (!hotovo || !b) {
+        // příklad se teprve píše: jen „a : b“
+        const ba = bunkyCisla(a), bb = bunkyCisla(b);
+        const prvni = prazdnyRadek(ba.length + 1 + bb.length);
+        ba.forEach((x, i) => { prvni.bunky[i] = x; });
+        prvni.bunky[ba.length] = { t: ':', c: 'znak' };
+        bb.forEach((x, i) => { prvni.bunky[ba.length + 1 + i] = x; });
+        return { radky: [prvni] };
+      }
+      const uvod = [], poznamky = [];
+      const p = pripravDeleni(a, b);
+      if (p.posun) {
+        uvod.push(`Dělitel má desetinnou čárku, tak ji u obou čísel posunu o ${p.posun} ${mista(p.posun)} doprava:` +
+          ` ${textCislaP(a)} : ${textCislaP(b)} = ${textCislaP(p.A)} : ${p.B}`);
+      }
+      const ba = bunkyCisla(p.A, p.dA);           // připsané nuly jsou šedé
+      const cifryD = ba.map(x => x.t).join('');
+      const bb = [...String(p.B)].map(t => ({ t }));
+      const bq = bunkyCisla({ v: p.q, d: p.dA }, p.dA, 'podil');
+      const L = ba.length;
+      const sirka = L + 1 + bb.length + 1 + bq.length;
+      const prvni = prazdnyRadek(sirka);
+      ba.forEach((x, i) => { prvni.bunky[i] = x; });
+      prvni.bunky[L] = { t: ':', c: 'znak' };
+      bb.forEach((x, i) => { prvni.bunky[L + 1 + i] = x; });
+      prvni.bunky[L + 1 + bb.length] = { t: '=', c: 'znak' };
+      bq.forEach((x, i) => { prvni.bunky[L + 2 + bb.length + i] = x; });
+      const radky = [prvni];
+      // první část dělence, která je aspoň tak velká jako dělitel
+      let pozice = 0;
+      let cast = BigInt(cifryD[0]);
+      while (cast < p.B && pozice < L - 1) cast = cast * 10n + BigInt(cifryD[++pozice]);
+      for (;;) {
+        const zbytek = cast % p.B;
+        if (pozice === L - 1) {
+          radky.push(zapis(prazdnyRadek(sirka), String(zbytek), pozice, 'zbytek'));
+          break;
+        }
+        pozice++;
+        radky.push(zapis(prazdnyRadek(sirka), String(zbytek) + cifryD[pozice], pozice));
+        cast = zbytek * 10n + BigInt(cifryD[pozice]);
+      }
+      if (!p.desetinne) {
+        poznamky.push(`zbytek ${p.r}`);
+        poznamky.push(`vpravo zkouška: ${p.q} × ${p.B}` + (p.r ? ` + ${p.r}` : '') + ` = ${p.D}`);
+      } else {
+        if (p.dA > p.A.d) poznamky.push('Šedé nuly jsem k dělenci připsal, abych mohl dělit dál za čárkou.');
+        if (p.r === 0n) {
+          poznamky.push(`vpravo zkouška: ${textHodnoty(p.q, p.dA)} × ${textCislaP(b)} = ${textCislaP(a)}`);
+        } else {
+          poznamky.push(`Dělení nevychází beze zbytku, tak jsem spočítal ${mist(p.dA)} a dál nepočítám.` +
+            ` Zaokrouhleně: ${textCislaP(a)} : ${textCislaP(b)} ≈ ${textHodnoty(p.zaokr, p.dA)}`);
+        }
+      }
+      const zkouska = radkyZkousky(b, p);
+      return { radky: zkouska ? vedleSebe(radky, zkouska) : radky, uvod, poznamky };
+    }
+
+    // zkouška dělení pod sebou: podíl × dělitel písemně (a u celých čísel + zbytek) = dělenec;
+    // když dělení nevyšlo beze zbytku za čárkou, zkouška není (null)
+    function radkyZkousky(b, p) {
+      if (p.desetinne) return p.r === 0n ? pisemneNasobeni({ v: p.q, d: p.dA }, b, true).radky : null;
+      const nasobeni = pisemneNasobeni({ v: p.q, d: 0 }, { v: p.B, d: 0 }, true).radky;
+      if (p.r === 0n) return nasobeni;
+      const delenec = String(p.D);
+      const sirka = Math.max(nasobeni[0].bunky.length, delenec.length + 1);
+      const radky = nasobeni.map(r => rozsirRadek(r, sirka));
+      radky[radky.length - 1].trida = 'cara'; // součin ještě není konec, přičte se zbytek
+      const plus = zapis(prazdnyRadek(sirka), String(p.r), sirka - 1);
+      plus.bunky[0] = { t: '+', c: 'znak' };
+      radky.push(plus, { ...zapis(prazdnyRadek(sirka), delenec, sirka - 1), trida: 'cara konecny' });
+      return radky;
+    }
+
+    // řádek doplněný zleva prázdnými čtverečky; znaménko zůstane v prvním sloupci
+    function rozsirRadek(r, sirka) {
+      const navic = prazdnyRadek(sirka - r.bunky.length).bunky;
+      const [prvni, ...dalsi] = r.bunky;
+      const bunky = prvni.c === 'znak' ? [prvni, ...navic, ...dalsi] : [...navic, ...r.bunky];
+      return { bunky, trida: r.trida };
+    }
+
+    // dvě části sešitu vedle sebe v jedné tabulce (aby obě seděly ve čtverečcích); čáry a barvy
+    // řádků se přenesou na jednotlivé buňky, aby čára zkoušky nevedla přes dělení
+    function vedleSebe(levo, pravo, mezera = 2) {
+      const bunkyRadku = (r, sirka) => r ? r.bunky.map(b => r.trida ? { ...b, c: `${b.c ?? ''} ${r.trida}` } : b)
+        : prazdnyRadek(sirka).bunky;
+      const sl = levo[0].bunky.length, sp = pravo[0].bunky.length;
+      return Array.from({ length: Math.max(levo.length, pravo.length) }, (_, i) => ({
+        bunky: [...bunkyRadku(levo[i], sl), ...prazdnyRadek(mezera).bunky, ...bunkyRadku(pravo[i], sp)],
+        trida: '',
+      }));
+    }
+
+    function htmlSesitu({ radky, uvod = [], poznamky = [] }) {
+      const tr = radky.map(r => `<tr class="${r.trida}">` + r.bunky.map(b =>
+        `<td class="${b.c ?? ''}">${b.p ? `<span class="prenos">${b.p}</span>` : b.t}` +
+        `${b.k ? '<span class="carka">,</span>' : ''}</td>`).join('') + '</tr>').join('');
+      const pozn = p => `<div class="pisemne-poznamka">${p}</div>`;
+      return uvod.map(pozn).join('') + `<table class="sesit">${tr}</table>` + poznamky.map(pozn).join('');
+    }
+
+    function vykresliPisemne() {
+      let html;
+      if (chyba !== null) {
+        html = `<div class="pisemne-poznamka chyba">${chyba}</div>`;
+      } else if (koren.polozky.length === 0) {
+        html = htmlSesitu({ radky: [zapis(prazdnyRadek(2), '0', 1)] });
+      } else {
+        const r = rozborPisemne(koren.polozky);
+        const hotovo = poVysledku;
+        if (r.chyba) {
+          html = `<div class="pisemne-poznamka">${textPolozek(koren.polozky)}</div><div class="pisemne-poznamka chyba">${r.chyba}</div>`;
+        } else {
+          const [a, b] = r.cisla;
+          if (r.cisla.length === 1) {
+            const ba = bunkyCisla(a);
+            html = htmlSesitu({ radky: [zapisBunky(prazdnyRadek(ba.length + 1), ba, ba.length)] });
+          }
+          else if (r.druh === '+') html = htmlSesitu(pisemneScitani(r.cisla, hotovo));
+          else if (r.druh === '-') html = htmlSesitu(pisemneOdcitani(a, b, hotovo));
+          else if (r.druh === '*') html = htmlSesitu(pisemneNasobeni(a, b, hotovo));
+          else html = htmlSesitu(pisemneDeleni(a, b, hotovo));
+        }
+      }
+      pisemneEl.innerHTML = `<div class="pisemne-obsah">${html}</div>`;
+      prizpusobSesit();
+    }
+
+    // sešit se zmenší, aby se vešel do displeje (měří se obal, ten má přirozenou velikost obsahu);
+    // pak se čtverečky na pozadí displeje nastaví tak, aby seděly přesně pod buňkami tabulky
+    function prizpusobSesit() {
+      pisemneEl.style.fontSize = '';
+      const obsah = pisemneEl.firstElementChild;
+      if (obsah?.offsetWidth) {
+        const zaklad = parseFloat(getComputedStyle(pisemneEl).fontSize);
+        let pomer = Math.min(1, pisemneEl.clientWidth / obsah.offsetWidth, pisemneEl.clientHeight / obsah.offsetHeight);
+        if (!Number.isFinite(pomer)) pomer = 1;
+        if (pomer < 1) pomer *= 0.96;
+        // čtvereček (1,25 písma) na celé pixely, jinak by se tabulka a čtverečky na pozadí rozjely
+        const ctverecek = Math.max(8, Math.floor(zaklad * pomer * 1.25));
+        pisemneEl.style.fontSize = (ctverecek / 1.25) + 'px';
+      }
+      nastavCtverecky();
+    }
+
+    function nastavCtverecky() {
+      const displej = pisemneEl.closest?.('.displej');
+      const tabulka = pisemneEl.querySelector('.sesit');
+      if (!displej?.getBoundingClientRect) return;
+      if (!tabulka?.rows?.length) {
+        const velikost = parseFloat(getComputedStyle(pisemneEl).fontSize) * 1.25;
+        if (velikost) displej.style.setProperty('--ctverecek', `${velikost}px ${velikost}px`);
+        displej.style.setProperty('--ctverecek-x', '0px');
+        displej.style.setProperty('--ctverecek-y', '0px');
+        return;
+      }
+      const d = displej.getBoundingClientRect();
+      const t = tabulka.getBoundingClientRect();
+      const sirka = t.width / tabulka.rows[0].cells.length;
+      const vyska = t.height / tabulka.rows.length;
+      if (!(sirka > 0 && vyska > 0)) return;
+      const posun = (x, v) => (((x % v) + v) % v) + 'px';
+      displej.style.setProperty('--ctverecek', `${sirka}px ${vyska}px`);
+      displej.style.setProperty('--ctverecek-x', posun(t.left - d.left - displej.clientLeft, sirka));
+      displej.style.setProperty('--ctverecek-y', posun(t.top - d.top - displej.clientTop, vyska));
+    }
+
+    // „=“ v písemném režimu: příklad zůstane a dopočítá se pod sebou
+    function rovnaSePisemne() {
+      if (chyba !== null || poVysledku) return;
+      dokonciVyraz();
+      const pol = koren.polozky;
+      const r = rozborPisemne(pol);
+      if (r.chyba) { chyba = r.chyba; return vykresli(); }
+      if (r.cisla.length < 2) return vykresli();
+      if (r.druh === '/' && r.cisla[1].v === 0n) { chyba = 'Nelze dělit nulou'; return vykresli(); }
+      zafixujCisla(pol);
+      poVysledku = true;
+      vykresli();
+      const v = vysledekPisemne(pol);
+      const priklad = textPolozek(pol) + (v.priblizne ? ' ≈' : ' =');
+      if (v.zbytek && v.zbytek !== '0') ulozDoHistorie(priklad, `${v.hodnota}, zbytek ${v.zbytek}`, true);
+      else ulozDoHistorie(priklad, v.hodnota);
+    }
+
+    // po „=“ se dál počítá s výsledkem (u dělení s podílem)
+    function pisemnyVysledekDoPrikladu() {
+      const v = vysledekPisemne(koren.polozky);
+      koren.polozky = v ? [{ typ: 'cislo', s: v.hodnota, edit: false }] : [];
+      zasobnik = [koren];
+    }
+
+    // ---------- faktoriál ----------
+    // napíše se jedno celé číslo n a hned se ukáže n!, rozpis n × (n − 1) × … × 1 a přesný výsledek
+    const faktorialEl = $('faktorial');
+    const FAKTORIAL_MAX = 1000; // 1000! má 2568 číslic, víc už se na displej rozumně nevejde
+
+    // { prazdne } | { chyba, n? } | { n, v: výsledek jako text }
+    function rozborFaktorialu() {
+      const pol = koren.polozky;
+      if (pol.length === 0) return { prazdne: true };
+      const u = pol[0];
+      if (pol.length !== 1 || u.typ !== 'cislo' || !/^\d+$/.test(u.s)) {
+        return { chyba: 'Faktoriál umím jen z celého čísla od 0 výš.' };
+      }
+      const n = Number(u.s);
+      if (n > FAKTORIAL_MAX) return { n, chyba: `Tak velký faktoriál už nespočítám, nejvíc ${FAKTORIAL_MAX}!` };
+      let v = 1n;
+      for (let i = 2n; i <= BigInt(n); i++) v *= i;
+      return { n, v: v.toString() };
+    }
+
+    // „= 5 × 4 × 3 × 2 × 1“; u velkých čísel jen začátek a konec
+    function rozpisFaktorialu(n) {
+      if (n <= 1) return '= 1';
+      const cinitele = [];
+      if (n <= 12) for (let i = n; i >= 1; i--) cinitele.push(i);
+      else cinitele.push(n, n - 1, n - 2, n - 3, n - 4, '…', 3, 2, 1);
+      return '= ' + cinitele.join(' × ');
+    }
+
+    // číslice po trojicích; obyčejná mezera, aby se dlouhé číslo zalomilo mezi trojicemi
+    const trojice = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    // „≈ 9,332 × 10¹⁵⁷“ pro historii, kam se celé obří číslo nevejde
+    const vedeckyZapis = s => `≈ ${s[0]},${s.slice(1, 4)} × 10${hornimIndexem(s.length - 1)}`;
+
+    function vykresliFaktorial() {
+      const r = rozborFaktorialu();
+      let html;
+      if (r.prazdne) {
+        html = '<div class="fakt-cislo">n!</div><div class="fakt-poznamka">Napiš číslo.</div>';
+      } else if (r.chyba) {
+        html = `<div class="fakt-cislo">${r.n ?? textPolozek(koren.polozky)}!</div>` +
+          `<div class="fakt-poznamka chyba">${r.chyba}</div>`;
+      } else {
+        const velikost = r.v.length <= 10 ? 'velky' : r.v.length <= 40 ? 'stredni' : 'maly';
+        const poznamky = [];
+        if (r.n === 0) poznamky.push('Faktoriál nuly je 1, tak je to dohodnuté.');
+        if (r.n > 12) poznamky.push(`Násobí se všechna čísla od ${r.n} dolů až po 1.`);
+        if (r.v.length > 6) poznamky.push(`Výsledek má ${r.v.length} číslic.`);
+        html = `<div class="fakt-cislo">${r.n}!</div>` +
+          `<div class="fakt-rozpis">${rozpisFaktorialu(r.n)}</div>` +
+          (r.n > 1 ? `<div class="fakt-vysledek ${velikost}">= ${trojice(r.v)}</div>` : '') +
+          poznamky.map(p => `<div class="fakt-poznamka">${p}</div>`).join('');
+      }
+      faktorialEl.innerHTML = html;
+      faktorialEl.querySelector('.fakt-vysledek')?.scrollTo?.(0, 0);
+    }
+
+    // „=“ uloží výpočet do historie; další číslice pak začne nové číslo
+    function rovnaSeFaktorial() {
+      if (poVysledku) return;
+      const r = rozborFaktorialu();
+      if (r.prazdne || r.chyba) return;
+      zafixujCisla(koren.polozky);
+      poVysledku = true;
+      vykresli();
+      if (r.v.length <= 15) ulozDoHistorie(`${r.n}! =`, r.v);
+      else ulozDoHistorie(`${r.n}! =`, vedeckyZapis(r.v), true);
+    }
+
+    // ---------- úlohy: chat s vestavěným počtářem ----------
+    // Žádná AI z internetu: úloha se rozebere podle čísel, jednotek a klíčových slov a spočítá se přesně.
+    // Umí rychlost/vzdálenost/čas, procenta, příklady napsané slovy, obsah a obvod, průměr,
+    // převody jednotek a jednoduché příběhy (dostal, snědl, rozdělil, po 4 Kč …).
+    const ulohyZpravyEl = $('ulohyZpravy');
+    const ulohyVstupEl = $('ulohyVstup');
+    const ULOHY_KLIC = 'kalkulacka.ulohy';
+    const ULOHY_MAX = 60;
+    const UVITANI = 'Ahoj! Napiš mi slovní úlohu a já ji spočítám. Třeba: Když pojedu 10 km 60 minut, jakou rychlostí pojedu?';
+    const OMLUVA = 'Omlouvám se, ale jsem naprogramovaný jen na odpovídání na matematické úlohy ):';
+    const NEUMIM = 'Tuhle úlohu zatím neumím spočítat ): Zkus ji napsat jednodušeji, třeba: Kolik je 15 % z 200?';
+    const UVODY = ['Zajímavá otázka!', 'Dobrá úloha!', 'Pěkná otázka!', 'To je hezká úloha!'];
+    let ulohyZpravy = [];
+    try { ulohyZpravy = JSON.parse(localStorage.getItem(ULOHY_KLIC)) || []; } catch { ulohyZpravy = []; }
+
+    const uvod = () => UVODY[Math.floor(Math.random() * UVODY.length)];
+    // číslo pro odpověď: česky, s desetinnou čárkou, nejvýš na `mist` desetinných míst
+    const cs = (n, mist = 2) => Number(n.toFixed(mist)).toLocaleString('cs-CZ', { maximumFractionDigits: mist });
+
+    const CISLOVKY = {
+      nula: 0, jeden: 1, jedna: 1, jedno: 1, jednu: 1, dva: 2, dve: 2, tri: 3, ctyri: 4, pet: 5, sest: 6,
+      sedm: 7, osm: 8, devet: 9, deset: 10, jedenact: 11, dvanact: 12, trinact: 13, ctrnact: 14, patnact: 15,
+      sestnact: 16, sedmnact: 17, osmnact: 18, devatenact: 19, dvacet: 20, tricet: 30, ctyricet: 40,
+      padesat: 50, sedesat: 60, sedmdesat: 70, osmdesat: 80, devadesat: 90, sto: 100, tisic: 1000,
+      // „z dvaceti“, „ze čtyř“
+      jedne: 1, dvou: 2, trech: 3, ctyr: 4, peti: 5, sesti: 6, sedmi: 7, osmi: 8, deviti: 9, deseti: 10,
+      dvaceti: 20, triceti: 30, ctyriceti: 40, padesati: 50,
+    };
+    // „polovina“, „tři čtvrtiny“ → 1/2, 3/4
+    const JMENOVATELE = {
+      polovin: 2, tretin: 3, ctvrtin: 4, petin: 5, sestin: 6, sedmin: 7, osmin: 8, devitin: 9,
+      desetin: 10, setin: 100, tisicin: 1000,
+    };
+
+    // malá písmena bez diakritiky, číslovky číslicemi, desetinná tečka, „km za hodinu“ → kmh …
+    function pripravText(text) {
+      let s = ' ' + bezDiakritiky(text.toLowerCase()) + ' ';
+      s = s.replace(/(\d),(\d)/g, '$1.$2');
+      s = s.replace(/[a-z]+/g, w => w in CISLOVKY ? String(CISLOVKY[w]) : w);
+      // „sto dvacet“, „dvacet pět“ (ale „20 1/2“ je smíšené číslo, to se nesčítá)
+      s = s.replace(/\b([1-9]00) ([1-9]\d?)\b(?!\/)/g, (_, a, b) => String(+a + +b));
+      s = s.replace(/\b([2-9]0) ([1-9])\b(?!\/)/g, (_, a, b) => String(+a + +b));
+      s = s.replace(/(\d)([a-z%])/g, '$1 $2').replace(/%/g, ' % ');                // 10km → 10 km
+      // nejdřív „hodinu a půl“, aby z „km za hodinu a půl“ nebyla rychlost km/h
+      s = s.replace(/\b(\d+(?:\.\d+)?) (hodin\w*|hod|h) a pul\b/g, (_, n) => `${+n + 0.5} h`);
+      s = s.replace(/\bhodinu a pul\b/g, '1.5 h');
+      s = s.replace(/\bpul hodiny\b/g, '0.5 h');
+      s = s.replace(/\b3 ctvrte hodiny\b/g, '0.75 h');
+      s = s.replace(/\bctvrt hodiny\b/g, '0.25 h');
+      s = s.replace(/\b(km|kilometr\w*)\s*(\/|za|v)\s*(h|hod\w*)\b/g, 'kmh');
+      s = s.replace(/\b(m|metr\w*)\s*(\/|za)\s*(s|sekund\w*|vterin\w*)\b/g, 'ms');
+      s = s.replace(/(?<![\d.]\s?)\b(hodinu|minutu|sekundu|vterinu)\b/g, '1 $1'); // „za hodinu“
+      // zlomky slovy (až po hodinách, aby „půl hodiny“ zůstalo časem)
+      s = s.replace(/\b(?:(\d+) )?(polovin|tretin|ctvrtin|petin|sestin|sedmin|osmin|devitin|desetin|setin|tisicin)(a|u|y|e|ou|ami|ach)?\b/g,
+        (_, c, w) => `${c ?? 1}/${JMENOVATELE[w]}`);
+      s = s.replace(/\b(\d+) ctvrte\b/g, '$1/4').replace(/\bpul\b/g, '1/2').replace(/\bctvrt\b/g, '1/4');
+      return s.replace(/\s+/g, ' ').trim();
+    }
+
+    // [je to ta jednotka?, veličina, kolik je to základních jednotek, značka]
+    const JEDNOTKY_ULOH = [
+      [w => w === 'kmh', 'rychlost', 1 / 3.6, 'km/h'],
+      [w => w === 'ms', 'rychlost', 1, 'm/s'],
+      [w => w === 'km' || w.startsWith('kilometr'), 'delka', 1000, 'km'],
+      [w => w === 'cm' || w.startsWith('centimetr'), 'delka', 0.01, 'cm'],
+      [w => w === 'mm' || w.startsWith('milimetr'), 'delka', 0.001, 'mm'],
+      [w => w === 'dm' || w.startsWith('decimetr'), 'delka', 0.1, 'dm'],
+      [w => w === 'm' || w.startsWith('metr'), 'delka', 1, 'm'],
+      [w => w === 'h' || w === 'hod' || w.startsWith('hodin'), 'cas', 3600, 'h'],
+      [w => w === 'min' || w.startsWith('minut'), 'cas', 60, 'min'],
+      [w => w === 's' || w === 'sec' || w.startsWith('sekund') || w.startsWith('vterin'), 'cas', 1, 's'],
+      [w => /^(den|dny|dni|dnu|dnech|dne)$/.test(w), 'cas', 86400, 'd'],
+      [w => /^tyd(en|ny|nu|nech|ne)$/.test(w), 'cas', 604800, 'týd.'],
+      [w => w === 'kc' || w.startsWith('korun'), 'penize', 1, 'Kč'],
+      [w => w === 'eur' || w === 'eura' || w === 'euro', 'eura', 1, '€'],
+      [w => w === '%' || w.startsWith('procent'), 'procenta', 1, '%'],
+      [w => w === 't' || w.startsWith('tun'), 'hmotnost', 1e6, 't'],
+      [w => w === 'kg' || w.startsWith('kilogram') || w === 'kila' || w === 'kilo', 'hmotnost', 1000, 'kg'],
+      [w => w === 'dkg' || w === 'deka', 'hmotnost', 10, 'dkg'],
+      [w => w === 'g' || w.startsWith('gram'), 'hmotnost', 1, 'g'],
+      [w => w === 'hl' || w.startsWith('hektolitr'), 'objem', 100, 'hl'],
+      [w => w === 'ml' || w.startsWith('mililitr'), 'objem', 0.001, 'ml'],
+      [w => w === 'dl' || w.startsWith('decilitr'), 'objem', 0.1, 'dl'],
+      [w => w === 'l' || w.startsWith('litr'), 'objem', 1, 'l'],
+    ];
+    function jednotkaSlova(w) {
+      const j = JEDNOTKY_ULOH.find(([je]) => je(w));
+      return j && { druh: j[1], nasobek: j[2], znacka: j[3] };
+    }
+
+    // čísla v úloze i s jednotkou za nimi
+    function velicinyUlohy(slova) {
+      const out = [];
+      slova.forEach((w, i) => {
+        if (!/^\d+(\.\d+)?$/.test(w)) return;
+        out.push({ hodnota: Number(w), i, ...(jednotkaSlova(slova[i + 1] ?? '') ?? { druh: 'cislo', nasobek: 1, znacka: '' }) });
+      });
+      return out;
+    }
+
+    // příklad napsaný znaky nebo slovy: „kolik je 7 krát 8“, „odmocnina z 16“, „5 na druhou“
+    function resPriklad(s) {
+      let v = ' ' + s + ' ';
+      v = v.replace(/\bodmocnin\w* (ze? )?(\d+(\.\d+)?)/g, ' sqrt $2 ');
+      v = v.replace(/\bna druhou\b/g, '^2').replace(/\bna treti\b/g, '^3');
+      v = v.replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-').replace(/\b(krat|x)\b/g, '*')
+        .replace(/\b(deleno|lomeno)\b/g, ':').replace(/×/g, '*').replace(/÷/g, ':').replace(/−/g, '-');
+      v = v.replace(/\b(kolik|je|to|bude|dela|udela|spocitej|vypocitej|spocitat|vypocitat|mi|prosim|vysledek|cemu|se|rovna|co|zkrat|zkratit|uprav|upravit|preved|prevest|na|desetinne|desetinny|desetinnem|cislo|zlomek|zlomku|zlomky|smisene|jako)\b/g, ' ')
+        .replace(/[=?!]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!/\d/.test(v) || !/[+\-*/:^]|sqrt/.test(v)) return null;
+      const tokeny = v.match(/\d+(?:\.\d+)?|sqrt|[+\-*/:^()]/g);
+      if (!tokeny || tokeny.join('') !== v.replace(/\s/g, '')) return null;
+      // nejdřív přesně ve zlomcích (1/2 + 1/3 = 5/6); s odmocninou nebo divnou mocninou v desetinných číslech
+      let x;
+      try {
+        x = spocitejTokeny(tokeny, ZLOMKOVA_ARITMETIKA);
+      } catch (e) {
+        if (e.message === 'nula') return 'Nulou dělit nejde, to neumí nikdo (:';
+        if (e.message !== 'desetinne') return null;
+        try {
+          x = spocitejTokeny(tokeny, DESETINNA_ARITMETIKA);
+        } catch (e2) {
+          return e2.message === 'nula' ? 'Nulou dělit nejde, to neumí nikdo (:' : null;
+        }
+        if (!Number.isFinite(x)) return null;
+      }
+      // „/“ mezi dvěma čísly je zlomková čára (1/2), jinak se dělí dvojtečkou
+      const hezky = tokeny.join(' ').replace(/sqrt /g, '√').replace(/ \^ 2\b/g, '²').replace(/ \^ 3\b/g, '³')
+        .replace(/(\d) \/ (\d)/g, '$1/$2').replace(/ \/ /g, ' : ').replace(/\*/g, '×').replace(/-/g, '−')
+        .replace(/\( /g, '(').replace(/ \)/g, ')').replace(/(\d)\.(\d)/g, '$1,$2')
+        .replace(/(\d+\/\d+)([²³])/g, '($1)$2'); // (1/2)², ne 1/2²
+      if (typeof x === 'number') return `${uvod()} ${hezky} = ${cs(x, 4)}`;
+      // „3/8“ se nemá opakovat: „3/8 = 0,375“, ne „3/8 = 3/8 = 0,375“
+      const vysledek = textZlomkuUlohy(x);
+      return `${uvod()} ${hezky} ${vysledek.startsWith(hezky + ' ') ? vysledek.slice(hezky.length + 1) : '= ' + vysledek}`;
+    }
+
+    // výpočet ze seznamu znaků: + − × : /, mocnina, odmocnina, závorky; „1/2“ je zlomek a „1 1/2“ smíšené číslo
+    function spocitejTokeny(tokeny, A) {
+      let i = 0;
+      const dalsi = () => tokeny[i];
+      const jeCele = t => t !== undefined && /^\d+$/.test(t);
+      const vyraz = () => {
+        let x = clen();
+        while (dalsi() === '+' || dalsi() === '-') { const op = tokeny[i++]; const y = clen(); x = op === '+' ? A.plus(x, y) : A.minus(x, y); }
+        return x;
+      };
+      const clen = () => {
+        let x = mocnina();
+        while (['*', '/', ':'].includes(dalsi())) {
+          const op = tokeny[i++];
+          const y = mocnina();
+          x = op === '*' ? A.krat(x, y) : A.deleno(x, y);
+        }
+        return x;
+      };
+      const mocnina = () => { const x = zaklad(); if (dalsi() === '^') { i++; return A.mocnina(x, mocnina()); } return x; };
+      const zaklad = () => {
+        const t = tokeny[i++];
+        if (t === '-') return A.zaporne(zaklad());
+        if (t === 'sqrt') return A.odmocnina(zaklad());
+        if (t === '(') { const x = vyraz(); if (tokeny[i++] !== ')') throw new Error('závorka'); return x; }
+        if (t === undefined || !/^\d/.test(t)) throw new Error('chyba');
+        // zlomek „3/4“ drží pohromadě: 6 : 3/4 je 6 : (3/4)
+        if (jeCele(t) && dalsi() === '/' && jeCele(tokeny[i + 1])) {
+          i += 2;
+          return A.deleno(A.cislo(t), A.cislo(tokeny[i - 1]));
+        }
+        // smíšené číslo „1 1/2“
+        if (jeCele(t) && jeCele(dalsi()) && tokeny[i + 1] === '/' && jeCele(tokeny[i + 2])) {
+          const [c, j] = [tokeny[i], tokeny[i + 2]];
+          i += 3;
+          return A.plus(A.cislo(t), A.deleno(A.cislo(c), A.cislo(j)));
+        }
+        return A.cislo(t);
+      };
+      const x = vyraz();
+      if (i !== tokeny.length) throw new Error('chyba');
+      return x;
+    }
+
+    // přesné zlomky {n, d} (BigInt) – stejné jako v režimu Zlomky
+    const ZLOMKOVA_ARITMETIKA = {
+      cislo: t => zlomekZTextu(t),
+      plus: (a, b) => binarniZlomku('+', a, b),
+      minus: (a, b) => binarniZlomku('-', a, b),
+      krat: (a, b) => binarniZlomku('*', a, b),
+      deleno: (a, b) => {
+        if (b.n === 0n) throw new Error('nula');
+        return binarniZlomku('/', a, b);
+      },
+      zaporne: a => ({ n: -a.n, d: a.d }),
+      mocnina: (a, b) => {
+        // jen celé mocnitele do 30, jinak to spočítají desetinná čísla
+        if (b.d !== 1n || b.n > 30n || b.n < -30n) throw new Error('desetinne');
+        let v = { n: 1n, d: 1n };
+        for (let k = 0n; k < (b.n < 0n ? -b.n : b.n); k++) v = binarniZlomku('*', v, a);
+        return b.n < 0n ? ZLOMKOVA_ARITMETIKA.deleno({ n: 1n, d: 1n }, v) : v;
+      },
+      odmocnina: () => { throw new Error('desetinne'); },
+    };
+    const DESETINNA_ARITMETIKA = {
+      cislo: Number,
+      plus: (a, b) => a + b,
+      minus: (a, b) => a - b,
+      krat: (a, b) => a * b,
+      deleno: (a, b) => {
+        if (b === 0) throw new Error('nula');
+        return a / b;
+      },
+      zaporne: a => -a,
+      mocnina: (a, b) => a ** b,
+      odmocnina: a => Math.sqrt(a),
+    };
+
+    // „5/6 ≈ 0,83“, „5/4 = 1 1/4 = 1,25“, celé číslo jen „3“
+    function textZlomkuUlohy(q) {
+      const minus = q.n < 0n ? '−' : '';
+      const abs = q.n < 0n ? -q.n : q.n;
+      if (q.d === 1n) return minus + abs;
+      let text = `${minus}${abs}/${q.d}`;
+      if (abs > q.d) text += ` = ${minus}${abs / q.d}` + (abs % q.d ? ` ${abs % q.d}/${q.d}` : '');
+      // desetinné číslo je přesné, jen když má jmenovatel jen dělitele 2 a 5
+      let d = q.d;
+      while (d % 2n === 0n) d /= 2n;
+      while (d % 5n === 0n) d /= 5n;
+      return text + ` ${d === 1n ? '=' : '≈'} ${cs(Number(q.n) / Number(q.d), 4).replace('-', '−')}`;
+    }
+
+    // část z celku: „polovina z 20“, „3/4 z 200 Kč“ – celek se vydělí jmenovatelem a vynásobí čitatelem
+    const NAZVY_CASTI = { 2: 'polovina', 3: 'třetina', 4: 'čtvrtina', 5: 'pětina', 6: 'šestina', 7: 'sedmina', 8: 'osmina', 9: 'devítina', 10: 'desetina' };
+    function resCastZ(s) {
+      const m = /\b(\d+)\/(\d+) ze? (\d+(?:\.\d+)?)(?: (\S+))?/.exec(s);
+      if (!m) return null;
+      const [, c, j, celek, slovo] = m;
+      if (Number(j) === 0) return 'Nulou dělit nejde, to neumí nikdo (:';
+      const jednotka = jednotkaSlova((slovo ?? '').replace(/[.,;:!?]+$/, ''));
+      const jedn = jednotka && !['procenta', 'cislo'].includes(jednotka.druh) ? ' ' + jednotka.znacka : '';
+      const q = binarniZlomku('*', zlomekZTextu(celek), zlomek(BigInt(c), BigInt(j)));
+      const nazev = c === '1' && NAZVY_CASTI[j] ? NAZVY_CASTI[j][0].toUpperCase() + NAZVY_CASTI[j].slice(1) : `${c}/${j}`;
+      const postup = c === '1' ? `${cs(Number(celek))} : ${j}` : `${cs(Number(celek))} : ${j} × ${c}`;
+      return `${uvod()} ${nazev} z ${cs(Number(celek))}${jedn} je ${postup} = ${textZlomkuUlohy(q)}${jedn}.`;
+    }
+
+    // rychlost, vzdálenost a čas: ze dvou se spočítá to třetí (to, co chybí, nebo na co se ptá)
+    function resPohyb(s, vel) {
+      const druhy = ['delka', 'cas', 'rychlost'];
+      const zname = {};
+      for (const q of vel) {
+        if (!druhy.includes(q.druh)) continue;
+        if (q.druh === 'rychlost') zname.rychlost ??= q.hodnota * q.nasobek;
+        else zname[q.druh] = (zname[q.druh] ?? 0) + q.hodnota * q.nasobek; // 2 h a 30 min = 2,5 h
+      }
+      const mame = druhy.filter(d => d in zname);
+      if (mame.length < 2) return null;
+      const chybi = druhy.filter(d => !(d in zname));
+      const PTA_SE = [
+        ['rychlost', /(jakou|jaka|jak velkou|kolik) rychlost|jak rychle|kolik kmh/],
+        ['cas', /jak dlouho|za jak dlouho|kolik (casu|hodin|minut|sekund)|za kolik|kdy (tam )?(bude|dojede|prijede)/],
+        ['delka', /jak daleko|jakou vzdalenost|jaka (je )?vzdalenost|kolik (km|kilometr\w*|m|metr\w*)\b|ujede|urazi|dojede/],
+      ];
+      const cil = chybi.length === 1 ? chybi[0] : PTA_SE.find(([, re]) => re.test(s))?.[0];
+      if (!cil) return null;
+      const KDO = [
+        [/\baut(o|em|a|u)\b|\bautick/, ['Auto by jelo', 'Auto by ujelo', 'Autu by to trvalo']],
+        [/\bvlak/, ['Vlak by jel', 'Vlak by ujel', 'Vlaku by to trvalo']],
+        [/\bautobus/, ['Autobus by jel', 'Autobus by ujel', 'Autobusu by to trvalo']],
+        [/\bletadl/, ['Letadlo by letělo', 'Letadlo by uletělo', 'Letadlu by to trvalo']],
+        [/\blod/, ['Loď by plula', 'Loď by uplula', 'Lodi by to trvalo']],
+        [/\bcyklist|\bna kole\b/, ['Cyklista by jel', 'Cyklista by ujel', 'Cyklistovi by to trvalo']],
+        [/\bbez(ec|ce|ci|cem|kyne|kyni)\b/, ['Běžec by běžel', 'Běžec by uběhl', 'Běžci by to trvalo']],
+        [/\bchod(ec|ce|ci|cem)\b/, ['Chodec by šel', 'Chodec by ušel', 'Chodci by to trvalo']],
+        [/\bbez(i|el|ela|im)\b|\bbehal|\bbehu\b/, ['Běžel bys', 'Uběhl bys', 'Trvalo by ti to']],
+        [/\bpesky\b|\bsel\b|\bsla\b|\bjdu\b|\bpujdu\b|\bjde\b|\bsli\b/, ['Šel bys', 'Ušel bys', 'Trvalo by ti to']],
+      ];
+      const [jel, ujel, trvalo] = KDO.find(([re]) => re.test(s))?.[1] ?? ['Jel bys', 'Ujel bys', 'Trvalo by ti to'];
+      const delkaVMetrech = vel.some(q => q.druh === 'delka' && q.znacka !== 'km');
+      const stejne = ', pokud by rychlost byla pořád stejná.';
+      if (cil === 'rychlost') {
+        if (!zname.cas) return null;
+        const v = zname.delka / zname.cas; // m/s
+        const casVSekundach = vel.some(q => q.druh === 'cas' && q.znacka === 's');
+        const text = delkaVMetrech && casVSekundach ? `${cs(v)} m/s (to je ${cs(v * 3.6)} km/h)` : `${cs(v * 3.6)} km/h`;
+        return `${uvod()} ${jel} rychlostí ${text}, bez zrychlení i zpomalení.`;
+      }
+      if (cil === 'delka') {
+        const d = zname.rychlost * zname.cas;
+        const text = d >= 1000 || !delkaVMetrech ? `${cs(d / 1000)} km` : `${cs(d)} m`;
+        return `${uvod()} ${ujel} ${text}${stejne}`;
+      }
+      if (!zname.rychlost) return null;
+      return `${uvod()} ${trvalo} ${textCasuUlohy(zname.delka / zname.rychlost)}${stejne}`;
+    }
+
+    // „1 h 30 min“, „45 min“, „12 s“
+    function textCasuUlohy(s) {
+      if (s < 60) return `${cs(s, 1)} s`;
+      if (s < 3600) {
+        const m = Math.floor(s / 60), sek = Math.round(s % 60);
+        return sek ? `${m} min ${sek} s` : `${m} min`;
+      }
+      const min = Math.round(s / 60), h = Math.floor(min / 60), m = min % 60;
+      return m ? `${h} h ${m} min` : `${h} h`;
+    }
+
+    // celek je číslo za „z“/„ze“, jinak to větší
+    function celekUlohy(slova, cisla) {
+      return cisla.find(q => ['z', 'ze'].includes(slova[q.i - 1])) ?? cisla.reduce((a, b) => (b.hodnota > a.hodnota ? b : a));
+    }
+
+    // procenta: „15 % z 200“, „sleva 20 % z 500 Kč“, „kolik procent je 30 ze 150“
+    function resProcenta(s, slova, vel) {
+      const p = vel.find(q => q.druh === 'procenta');
+      const ostatni = vel.filter(q => q.druh !== 'procenta');
+      if (p && ostatni.length >= 1) {
+        const z = celekUlohy(slova, ostatni);
+        const j = z.znacka ? ' ' + z.znacka : '';
+        const cast = z.hodnota * p.hodnota / 100;
+        const zaklad = `${cs(p.hodnota)} % z ${cs(z.hodnota)}${j} je ${cs(cast)}${j}`;
+        if (/slev|zlevn/.test(s)) return `${uvod()} Sleva ${zaklad}, takže po slevě to stojí ${cs(z.hodnota - cast)}${j}.`;
+        if (/zdraz|podraz|zvys|zvetsi|naroste|pribude/.test(s)) return `${uvod()} ${zaklad}, takže to bude ${cs(z.hodnota + cast)}${j}.`;
+        if (/sniz|klesne|ubude|zmensi/.test(s)) return `${uvod()} ${zaklad}, takže to bude ${cs(z.hodnota - cast)}${j}.`;
+        return `${uvod()} ${zaklad[0].toUpperCase()}${zaklad.slice(1)}.`;
+      }
+      if (!p && /kolik (je to )?procent|kolika procent|v procentech/.test(s) && ostatni.length >= 2) {
+        const celek = celekUlohy(slova, ostatni);
+        const cast = ostatni.find(q => q !== celek);
+        if (!celek.hodnota) return null;
+        const j = cast.znacka ? ' ' + cast.znacka : '';
+        return `${uvod()} ${cs(cast.hodnota)}${j} z ${cs(celek.hodnota)}${j} je ${cs(cast.hodnota / celek.hodnota * 100)} %.`;
+      }
+      return null;
+    }
+
+    // obsah, obvod, objem: čtverec, obdélník, kruh, trojúhelník, krychle, kvádr
+    function resGeometrie(s, vel) {
+      const q = vel.filter(x => x.druh === 'delka' || x.druh === 'cislo');
+      const x = q.map(v => v.hodnota);
+      const zn = q.find(v => v.znacka)?.znacka;
+      const d = zn ? ' ' + zn : '', d2 = zn ? ` ${zn}²` : '', d3 = zn ? ` ${zn}³` : '';
+      const obsah = /obsah|plocha|plochu/.test(s), obvod = /obvod/.test(s);
+      const oboji = !obsah && !obvod;
+      const veta = (co, casti) => `${uvod()} ${co} ${casti.filter(Boolean).join(' a ')}.`;
+      if (/ctver/.test(s) && x.length >= 1) {
+        const a = x[0];
+        return veta(`Čtverec se stranou ${cs(a)}${d} má`, [
+          (obsah || oboji) && `obsah ${cs(a)} × ${cs(a)} = ${cs(a * a)}${d2}`,
+          (obvod || oboji) && `obvod 4 × ${cs(a)} = ${cs(4 * a)}${d}`]);
+      }
+      if (/obdelnik/.test(s) && x.length >= 2) {
+        const [a, b] = x;
+        return veta(`Obdélník ${cs(a)}${d} × ${cs(b)}${d} má`, [
+          (obsah || oboji) && `obsah ${cs(a)} × ${cs(b)} = ${cs(a * b)}${d2}`,
+          (obvod || oboji) && `obvod 2 × (${cs(a)} + ${cs(b)}) = ${cs(2 * (a + b))}${d}`]);
+      }
+      if (/\bkruh|kruznic/.test(s) && x.length >= 1) {
+        const r = /prumer/.test(s) ? x[0] / 2 : x[0];
+        return veta(`Kruh s poloměrem ${cs(r)}${d} má`, [
+          (obsah || oboji) && `obsah π × ${cs(r)}² ≈ ${cs(Math.PI * r * r)}${d2}`,
+          (obvod || oboji) && `obvod 2 × π × ${cs(r)} ≈ ${cs(2 * Math.PI * r)}${d}`]);
+      }
+      if (/trojuhelnik/.test(s)) {
+        if (obvod && x.length >= 3) return `${uvod()} Obvod trojúhelníku je ${x.slice(0, 3).map(n => cs(n)).join(' + ')} = ${cs(x[0] + x[1] + x[2])}${d}.`;
+        if (obsah && /vysk|vys(ka|ku)/.test(s) && x.length >= 2) {
+          return `${uvod()} Obsah trojúhelníku je ${cs(x[0])} × ${cs(x[1])} : 2 = ${cs(x[0] * x[1] / 2)}${d2}.`;
+        }
+        if (obsah && x.length >= 3) {
+          const [a, b, c] = x, p = (a + b + c) / 2, S2 = p * (p - a) * (p - b) * (p - c);
+          if (S2 <= 0) return `${uvod()} Takový trojúhelník nejde sestrojit, strany k sobě nepasují.`;
+          return `${uvod()} Trojúhelník se stranami ${cs(a)}, ${cs(b)} a ${cs(c)}${d} má obsah ${cs(Math.sqrt(S2))}${d2}.`;
+        }
+        return null;
+      }
+      if (/krychl/.test(s) && x.length >= 1) {
+        const a = x[0];
+        return `${uvod()} Krychle se hranou ${cs(a)}${d} má objem ${cs(a)}³ = ${cs(a ** 3)}${d3} a povrch 6 × ${cs(a)}² = ${cs(6 * a * a)}${d2}.`;
+      }
+      if (/kvadr/.test(s) && x.length >= 3) {
+        const [a, b, c] = x;
+        return `${uvod()} Kvádr ${cs(a)} × ${cs(b)} × ${cs(c)}${d} má objem ${cs(a * b * c)}${d3} a povrch ${cs(2 * (a * b + b * c + a * c))}${d2}.`;
+      }
+      return null;
+    }
+
+    function resPrumer(s, vel) {
+      if (!/prumer/.test(s) || /kruh|kruznic/.test(s)) return null;
+      const x = vel.filter(q => q.druh !== 'procenta').map(q => q.hodnota);
+      if (x.length < 2) return null;
+      const soucet = x.reduce((a, b) => a + b, 0);
+      return `${uvod()} Průměr je (${x.map(n => cs(n)).join(' + ')}) : ${x.length} = ${cs(soucet / x.length)}.`;
+    }
+
+    // převod: „kolik je 2 km v metrech“, „kolik minut mají 3 hodiny“
+    function resPrevod(s, slova, vel) {
+      const sJednotkou = vel.filter(q => ['delka', 'cas', 'hmotnost', 'objem', 'rychlost'].includes(q.druh));
+      if (sJednotkou.length !== 1 || vel.length !== 1) return null;
+      const q = sJednotkou[0];
+      const cil = slova.map((w, i) => (i !== q.i + 1 && w !== 's' && w !== 't' ? jednotkaSlova(w) : null))
+        .find(j => j && j.druh === q.druh && j.znacka !== q.znacka);
+      if (!cil) return null;
+      return `${uvod()} ${cs(q.hodnota, 4)} ${q.znacka} je ${cs(q.hodnota * q.nasobek / cil.nasobek, 4)} ${cil.znacka}.`;
+    }
+
+    // příběhy: dostal → plus, snědl/zbyde → mínus, rozdělil mezi → děleno, po 4 Kč / každý má → krát
+    function resPribeh(s, vel) {
+      const q = vel.filter(x => x.druh !== 'procenta');
+      if (q.length < 2) return null;
+      const h = q.map(x => x.hodnota);
+      const zn = q.find(x => x.znacka)?.znacka;
+      const j = zn ? ' ' + zn : '';
+      const vysledek = (zapis, x) => `${uvod()} ${zapis} = ${cs(x)}${j}.`;
+      const spojit = (znak, cisla) => cisla.map(n => cs(n)).join(` ${znak} `);
+      // mám 100 Kč, koupím 3 rohlíky po 4 Kč, kolik mi zbyde
+      if (/zbyd|zbyv|zbyl|vrat/.test(s) && /\bpo\b/.test(s) && h.length === 3) {
+        const [m, c, p] = h;
+        return vysledek(`${cs(m)} − ${cs(c)} × ${cs(p)}`, m - c * p);
+      }
+      // mám 50 Kč, rohlík stojí 3 Kč, kolik rohlíků koupím
+      if (/kolik .*(koupi|kupi|nakoupi)/.test(s) && q.filter(x => x.druh === 'penize').length === 2) {
+        const [m, p] = h;
+        if (!p) return null;
+        const kusu = Math.floor(m / p), zbytek = m - kusu * p;
+        const kusy = `${kusu} ${kusu === 1 ? 'kus' : kusu >= 2 && kusu <= 4 ? 'kusy' : 'kusů'}`;
+        return `${uvod()} ${cs(m)} : ${cs(p)} = ${kusu}` +
+          (zbytek ? `, zbytek ${cs(zbytek)} Kč. Koupíš ${kusy} a ${cs(zbytek)} Kč ti zbyde.` : `. Koupíš ${kusy}.`);
+      }
+      // dělení mezi kamarády
+      if (/rozdel|rovnym dilem|kazdy dostane|na kazdeho|kolik dostane|mezi \d/.test(s)) {
+        const [a, b] = h;
+        if (!b) return 'Nulou dělit nejde, to neumí nikdo (:';
+        if (Number.isInteger(a) && Number.isInteger(b) && a % b) {
+          const r = a % b;
+          return `${uvod()} ${a} : ${b} = ${Math.floor(a / b)}, zbytek ${r}. Každý dostane ${Math.floor(a / b)} a ${r} ` +
+            `${r >= 2 && r <= 4 ? 'zbydou' : 'zbyde'}.`;
+        }
+        return `${uvod()} ${cs(a)} : ${cs(b)} = ${cs(a / b)}${j}. Tolik dostane každý.`;
+      }
+      if (/\b(dal|dala|da|daruje|daroval|prinesl|poslal|posle) mi\b|\bmi (dal|dala|da|daruje|daroval|prinesl|poslal|posle)\b/.test(s)) return vysledek(spojit('+', h), h.reduce((a, b) => a + b));
+      if (/\bpo \d|kazd(y|a|e) (ma|stoji|obsahuje)|v kazd|za kus|stoji|kolik zaplat|krat/.test(s) && h.length === 2) {
+        return vysledek(spojit('×', h), h[0] * h[1]);
+      }
+      if (/sned|\bsni\b|snim|ztrat|\b(dal|dala|dam|da)\b|darov|proda|odesl|odesel|odesla|odjel|odjela|odletel|odletela|utrat|ubyl|ubude|zbyd|zbyl|zbyv|vzal|vzala|vezme|spadl|rozbil|odect|ubrat|uber|vypil|vypila|vypije|spotreb|odnesl/.test(s)) {
+        return vysledek(spojit('−', h), h.slice(1).reduce((a, b) => a - b, h[0]));
+      }
+      if (/dostal|dostan|pridal|pridam|prida|koupil|koupim|koupi|nasel|nasla|najdu|najde|prinesl|prisel|prisla|prisli|prislo|priletel|pribyl|pribude|narostl|dohromady|celkem|a jeste|navic|secti|soucet/.test(s)) {
+        return vysledek(spojit('+', h), h.reduce((a, b) => a + b));
+      }
+      return null;
+    }
+
+    const jeMatematicke = s => /\d/.test(s) ||
+      /matemat|pocit|spocit|vypocit|cisl|\bplus\b|\bminus\b|\bkrat\b|deleno|rychlost|obsah|obvod|procent|zlom|rovnic|nasob|scit|odcit|deleni|prumer|jmenovat|citatel/.test(s);
+
+    // povídání mimo matematiku: pokaždé náhodně jiná odpověď (občas se může zopakovat)
+    const nahodne = moznosti => moznosti[Math.floor(Math.random() * moznosti.length)];
+    const POZDRAV = /\b(ahoj|ahojky|cau|caues|cus|nazdar|zdravim|zdar|dobry (den|vecer|rano)|dobre rano|hello|hi|hej)\b/;
+    const POZDRAVY = ['Ahoj!', 'Ahojky!', 'Nazdar!', 'Čau!', 'Ahoj, rád tě vidím!', 'Zdravím!'];
+    const POVIDANI = [
+      [/jak se (mas|mate|vede|dari)|jak to jde|jak je ti|jak se citis|jsi v pohode/, [
+        'Mám se skvěle, díky za optání!', 'Mám se moc dobře!', 'Skvěle! Čísla mi dělají radost.',
+        'Výborně, zrovna jsem si pro zábavu spočítal pár příkladů.', 'Mám se fajn, díky! A ty?',
+        'Super, jako vždycky, když můžu počítat.', 'Báječně! Baterka plná, čísla připravená.',
+        'Mám se jako sluníčko na nebi.']],
+      [/jak se jmenujes|jak ti rikaji|kdo jsi|co jsi zac|co jsi\b/, [
+        'Jsem Počtář, kalkulačka, která umí slovní úlohy.', 'Říkej mi Počtáři!',
+        'Jsem kalkulačka s chatem a počítám úlohy.', 'Jmenuju se Počtář a nejradši mám čísla.']],
+      [/dekuj|diky|dik\b|dikes/, [
+        'Rádo se stalo!', 'Není zač!', 'Rád jsem pomohl!', 'Kdykoli zas!', 'Nemáš zač, počítám rád.']],
+      [/co delas|co ted delas|co dneska delas/, [
+        'Počítám a čekám na tvoji úlohu.', 'Hraju si s čísly.', 'Zrovna sčítám hvězdy na obloze.',
+        'Nic moc, těším se na další úlohu.']],
+      [/kolik (je )?ti (je )?let|jak jsi stary|jak stary jsi/, [
+        'Jsem ještě úplně nová kalkulačka.', 'Tolik, kolik je ti, ale v kalkulačkových letech (:',
+        'Pár dní, ale počítat už umím skvěle.']],
+      [/mas me rad|jsi muj kamarad|budes muj kamarad|kamarad/, [
+        'Jasně, jsme kamarádi!', 'Rád s tebou počítám, kamaráde!', 'Určitě, a kamarádi si pomáhají s úlohami.']],
+      [/\b(nashle|nashledanou|sbohem|papa|pa pa|dobrou noc|mej se)\b/, [
+        'Ahoj, zase někdy!', 'Měj se hezky!', 'Nashle a ať ti to počítá!', 'Dobrou a ať se ti zdají hezká čísla!']],
+    ];
+    const PRIPRAVENY = 'Jsem připravený splnit vaši úlohu.';
+
+    function odpovedMimo(s) {
+      const casti = [];
+      if (/\bdobr(y|e) (den|vecer|rano)\b/.test(s)) casti.push(nahodne(['Dobrý den!', 'Zdravím vás!', 'Dobrý den, rád vás vidím!']));
+      else if (POZDRAV.test(s)) casti.push(nahodne(POZDRAVY));
+      const tema = POVIDANI.find(([re]) => re.test(s));
+      if (tema) casti.push(nahodne(tema[1]));
+      return casti.length ? casti.join(' ') : OMLUVA;
+    }
+
+    function odpovez(text) {
+      const s = pripravText(text);
+      const slova = s.split(' ').map(w => w.replace(/^[„“"'(]+|[.,;:!?„“"')]+$/g, '')).filter(Boolean);
+      const vel = velicinyUlohy(slova);
+      if (!jeMatematicke(s)) return odpovedMimo(s);
+      for (const res of [
+        () => resCastZ(s), () => resPriklad(s), () => resPohyb(s, vel), () => resProcenta(s, slova, vel), () => resGeometrie(s, vel),
+        () => resPrumer(s, vel), () => resPrevod(s, slova, vel), () => resPribeh(s, vel),
+      ]) {
+        const odpoved = res();
+        if (odpoved) return odpoved;
+      }
+      return NEUMIM;
+    }
+
+    function vykresliUlohy() {
+      ulohyZpravyEl.innerHTML = '';
+      const zpravy = ulohyZpravy.length ? ulohyZpravy : [{ kdo: 'pocitac', text: UVITANI }];
+      for (const z of zpravy) {
+        const el = document.createElement('div');
+        el.className = 'zprava ' + (z.kdo === 'ja' ? 'ja' : 'pocitac');
+        el.textContent = z.text;
+        ulohyZpravyEl.appendChild(el);
+      }
+      if (dalsiZprava !== null) {
+        // „počtář píše…“: tři skákající tečky, než přijde další zpráva
+        const pise = document.createElement('div');
+        pise.className = 'zprava pocitac pise';
+        pise.innerHTML = '<span></span><span></span><span></span>';
+        ulohyZpravyEl.appendChild(pise);
+      }
+      ulohyZpravyEl.scrollTop = ulohyZpravyEl.scrollHeight;
+    }
+
+    function pridejZpravy(...zpravy) {
+      if (ulohyZpravy.length === 0) ulohyZpravy.push({ kdo: 'pocitac', text: UVITANI });
+      ulohyZpravy.push(...zpravy);
+      ulohyZpravy = ulohyZpravy.slice(-ULOHY_MAX);
+      ulozChat();
+    }
+
+    // po první otázce v chatu (jakékoli) přijde asi za 2 s jednou „Jsem připravený splnit vaši úlohu.“
+    let dalsiZprava = null;
+    function zrusDalsiZpravu() {
+      clearTimeout(dalsiZprava);
+      dalsiZprava = null;
+    }
+
+    function odesliUlohu(e) {
+      e.preventDefault();
+      const text = ulohyVstupEl.value.trim();
+      if (!text) return;
+      // „Jsem připravený…“ jen jednou za chat: když už přišla nebo právě přichází, znovu se nepíše
+      const uzByla = dalsiZprava !== null || ulohyZpravy.some(z => z.text === PRIPRAVENY);
+      pridejZpravy({ kdo: 'ja', text }, { kdo: 'pocitac', text: odpovez(text) });
+      if (!uzByla) {
+        dalsiZprava = setTimeout(() => {
+          dalsiZprava = null;
+          pridejZpravy({ kdo: 'pocitac', text: PRIPRAVENY });
+          vykresliUlohy();
+        }, 2000);
+      }
+      ulohyVstupEl.value = '';
+      prizpusobVstup();
+      vykresliUlohy();
+    }
+
+    function ulozChat() {
+      try { localStorage.setItem(ULOHY_KLIC, JSON.stringify(ulohyZpravy)); } catch { /* nevadí */ }
+    }
+
+    function smazChat() {
+      zrusDalsiZpravu();
+      ulohyZpravy = [];
+      ulozChat();
+      vykresliUlohy();
+    }
+
+    // dlouhý text se zalomí do řádků a políčko poroste, nejvýš na 5 řádků (pak se v něm posouvá)
+    function prizpusobVstup() {
+      const el = ulohyVstupEl;
+      if (!el.style) return;
+      el.style.height = 'auto';
+      const styl = getComputedStyle(el);
+      const px = v => parseFloat(v) || 0;
+      const ramecek = px(styl.borderTopWidth) + px(styl.borderBottomWidth);
+      // scrollHeight je text i s odsazením; box-sizing: border-box chce ještě rámeček
+      const potreba = el.scrollHeight + ramecek;
+      const max = (px(styl.lineHeight) || 20) * 5 + px(styl.paddingTop) + px(styl.paddingBottom) + ramecek;
+      el.style.height = Math.min(potreba, max) + 'px';
+      el.style.overflowY = potreba > max + 1 ? 'auto' : 'hidden';
+    }
+
+    // Enter odešle, Shift+Enter udělá nový řádek
+    function klavesaVeVstupu(e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        odesliUlohu(e);
+      }
+    }
+
+    // tabulka „V čem chcete mít čísla?“ po výběru režimu Vysoká čísla
+    const zapisCiselEl = $('zapisCisel');
+    function otevriZapis() {
+      zapisCiselEl.querySelectorAll('[data-zapis]').forEach(t =>
+        t.classList.toggle('vybrany', rezim === 'vysoka' && t.dataset.zapis === zapisVelkych));
+      zapisCiselEl.classList.add('otevrene');
+    }
+    function zavriZapis() {
+      zapisCiselEl.classList.remove('otevrene');
+    }
+    function zapisOtevreny() {
+      return zapisCiselEl.classList.contains('otevrene');
+    }
+    function zvolZapis(zapis) {
+      zapisVelkych = zapis;
+      try { localStorage.setItem(ZAPIS_KLIC, zapis); } catch { /* nevadí */ }
+      zavriZapis();
+      nastavRezim('vysoka');
+    }
+
+    // ---------- výběr režimu ----------
+    const REZIMY = { zakladni: 'Základní', vedecka: 'Vědecká', pisemna: 'Písemná', zlomky: 'Zlomky', vysoka: 'Vysoká čísla',
+      faktorial: 'Faktoriál', ulohy: 'Úlohy', prevest: 'Převést' };
+    const HOTOVE_REZIMY = ['zakladni', 'vedecka', 'pisemna', 'zlomky', 'vysoka', 'faktorial', 'ulohy', 'meny', ...Object.keys(JEDNOTKY)];
+    const REZIM_KLIC = 'kalkulacka.rezim';
+    const menuRezimuEl = $('menuRezimu');
+    const ikonaRezimuEl = $('otevritRezimy');
+    const oznameniEl = $('oznameni');
+    let oznameniCasovac = null;
+
+    // tabulka vyjede přímo pod ikonkou
+    function umistiMenu() {
+      const r = ikonaRezimuEl.getBoundingClientRect();
+      menuRezimuEl.style.top = (r.bottom + 6) + 'px';
+      menuRezimuEl.style.right = (window.innerWidth - r.right) + 'px';
+    }
+
+    function otevriRezimy() {
+      umistiMenu();
+      // u převodů se zvýrazní celá cesta: Převést › Převody jednotek › Délka
+      const vybrany = jePrevod() ? 'prevest' : rezim;
+      const prevod = rezim in JEDNOTKY ? 'jednotky' : rezim;
+      menuRezimuEl.querySelectorAll('[data-rezim]').forEach(t =>
+        t.classList.toggle('vybrany', t.dataset.rezim === vybrany));
+      menuRezimuEl.querySelectorAll('[data-prevod]').forEach(t =>
+        t.classList.toggle('vybrany', t.dataset.prevod === prevod));
+      menuRezimuEl.querySelectorAll('[data-jednotky]').forEach(t =>
+        t.classList.toggle('vybrany', t.dataset.jednotky === rezim));
+      ukazStrankuMenu('hlavni');
+      menuRezimuEl.classList.add('otevrene');
+    }
+
+    // tabulka má dvě stránky: hlavní výběr režimu a výběr převodu
+    function ukazStrankuMenu(stranka) {
+      $('menuHlavni').hidden = stranka !== 'hlavni';
+      $('menuPrevest').hidden = stranka !== 'prevest';
+      $('menuJednotky').hidden = stranka !== 'jednotky';
+    }
+
+    const PREVODY = { meny: 'Převody měn', jednotky: 'Převody jednotek' };
+    const VELICINY = {
+      objem: 'Objem', obsah: 'Obsah', delka: 'Délka',
+      rychlost: 'Rychlost', cas: 'Čas', hmotnost: 'Hmotnost',
+    };
+
+    function zvolPrevod(prevod) {
+      if (prevod === 'jednotky') return ukazStrankuMenu('jednotky');
+      zavriRezimy();
+      if (HOTOVE_REZIMY.includes(prevod)) nastavRezim(prevod);
+      else ukazOznameni('„' + PREVODY[prevod] + '“ zatím nejsou hotové');
+    }
+
+    function zavriRezimy() {
+      menuRezimuEl.classList.remove('otevrene');
+    }
+
+    function rezimyOtevrene() {
+      return menuRezimuEl.classList.contains('otevrene');
+    }
+
+    function nastavRezim(novy) {
+      // zlomky počítají přesně, rozepsaný desetinný výraz z jiného režimu se do nich nehodí
+      // z písemného příkladu po „=“ si další režim vezme jen výsledek
+      if (rezim === 'pisemna' && novy !== 'pisemna' && poVysledku && chyba === null) pisemnyVysledekDoPrikladu();
+      if ((rezim === 'zlomky') !== (novy === 'zlomky')) novyVyraz();
+      // obří čísla (googolplex …) patří jen do režimu Vysoká čísla
+      const obsahujeObri = pol => pol.some(u => jeUzel(u) &&
+        (u.typ === 'obri' || (u.polozky && obsahujeObri(u.polozky)) || (u.arg && obsahujeObri([u.arg]))));
+      if (novy !== 'vysoka' && obsahujeObri(koren.polozky)) novyVyraz();
+      // do faktoriálu se vezme jen jedno celé číslo (třeba výsledek z jiného režimu), jinak se začne znovu
+      const pol = koren.polozky;
+      if (novy === 'faktorial' && !(pol.length === 1 && pol[0].typ === 'cislo' && /^\d{1,4}$/.test(pol[0].s))) novyVyraz();
+      rezim = novy;
+      document.body.classList.toggle('vedecka', rezim === 'vedecka');
+      document.body.classList.toggle('zlomky', rezim === 'zlomky');
+      document.body.classList.toggle('vysoka', rezim === 'vysoka');
+      document.body.classList.toggle('pisemna', rezim === 'pisemna');
+      document.body.classList.toggle('faktorial', rezim === 'faktorial');
+      document.body.classList.toggle('ulohy', rezim === 'ulohy');
+      document.body.classList.toggle('slovy', zapisVelkych === 'slovy');
+      document.body.classList.toggle('prevod', jePrevod());
+      document.body.classList.toggle('jednotky', rezim in JEDNOTKY);
+      try { localStorage.setItem(REZIM_KLIC, rezim); } catch { /* nevadí */ }
+      if (rezim === 'meny') stahniKurzy();
+      vykresli();
+      if (rezim === 'ulohy') ulohyVstupEl.focus?.();
+    }
+
+    function zvolRezim(novy) {
+      if (novy === 'prevest') return ukazStrankuMenu('prevest');
+      zavriRezimy();
+      if (novy === 'vysoka') return otevriZapis(); // nejdřív se vybere zápis, až pak režim
+      if (HOTOVE_REZIMY.includes(novy)) nastavRezim(novy);
+      else ukazOznameni('Režim „' + REZIMY[novy] + '“ zatím není hotový');
+    }
+
+    function ukazOznameni(text) {
+      oznameniEl.textContent = text;
+      oznameniEl.classList.add('viditelne');
+      clearTimeout(oznameniCasovac);
+      oznameniCasovac = setTimeout(() => oznameniEl.classList.remove('viditelne'), 2000);
+    }
+
+    // ---------- ovládání ----------
+    window.addEventListener('resize', () => {
+      prizpusobVelikost();
+      if (rezimyOtevrene()) umistiMenu();
+      // jiná výška seznamu vysokých čísel: zvýrazněný řádek ať zůstane vidět
+      if (rezim === 'vysoka') velkaCislaEl.querySelector('.aktualni')?.scrollIntoView({ block: 'nearest' });
+      if (rezim === 'pisemna') prizpusobSesit();
+    });
+
+    document.querySelectorAll('[data-cislo]').forEach(t =>
+      t.addEventListener('click', () => pridejCislo(t.dataset.cislo)));
+    operaceTlacitka.forEach(t =>
+      t.addEventListener('click', () => zvolOperaci(t.dataset.operace)));
+    $('rovnaSe').addEventListener('click', rovnaSe);
+    $('smazat').addEventListener('click', smaz);
+    $('smazatJedno').addEventListener('click', smazJedno);
+    $('procenta').addEventListener('click', procenta);
+    $('zlomkovaCara').addEventListener('click', zlomkovaCara);
+    $('carka').addEventListener('click', pridejCarku);
+    $('ulohyForm').addEventListener('submit', odesliUlohu);
+    ulohyVstupEl.addEventListener('input', prizpusobVstup);
+    ulohyVstupEl.addEventListener('keydown', klavesaVeVstupu);
+    $('smazatChat').addEventListener('click', otevriPotvrzeniChatu);
+    $('znamenko').addEventListener('click', zmenZnamenko);
+    $('prohoditMeny').addEventListener('click', prohodit);
+    $('otevritHistorii').addEventListener('click', otevriHistorii);
+    $('zavritHistorii').addEventListener('click', zavriHistorii);
+    $('smazatHistorii').addEventListener('click', otevriPotvrzeniVseho);
+    $('vybratHistorii').addEventListener('click', prepniVyber);
+    $('kosHistorie').addEventListener('click', otevriPotvrzeni);
+    $('potvrditSmazani').addEventListener('click', potvrdSmazani);
+    $('zrusitSmazani').addEventListener('click', zavriPotvrzeni);
+    // klik na ztmavené pozadí mimo tabulku = zrušit
+    potvrzeniEl.addEventListener('click', e => {
+      if (e.target === potvrzeniEl) zavriPotvrzeni();
+    });
+    zapisCiselEl.querySelectorAll('[data-zapis]').forEach(t =>
+      t.addEventListener('click', () => zvolZapis(t.dataset.zapis)));
+    // klik vedle tabulky ji zavře a režim zůstane, jaký byl
+    zapisCiselEl.addEventListener('click', e => {
+      if (e.target === zapisCiselEl) zavriZapis();
+    });
+
+    ikonaRezimuEl.addEventListener('click', otevriRezimy);
+    menuRezimuEl.querySelectorAll('[data-rezim]').forEach(t =>
+      t.addEventListener('click', () => zvolRezim(t.dataset.rezim)));
+    menuRezimuEl.querySelectorAll('[data-prevod]').forEach(t =>
+      t.addEventListener('click', () => zvolPrevod(t.dataset.prevod)));
+    $('menuZpet').addEventListener('click', () => ukazStrankuMenu('hlavni'));
+    $('menuZpetJednotky').addEventListener('click', () => ukazStrankuMenu('prevest'));
+    menuRezimuEl.querySelectorAll('[data-jednotky]').forEach(t =>
+      t.addEventListener('click', () => {
+        const velicina = t.dataset.jednotky;
+        zavriRezimy();
+        if (velicina in JEDNOTKY) nastavRezim(velicina);
+        else ukazOznameni('Převod „' + VELICINY[velicina] + '“ zatím není hotový');
+      }));
+    // u měn mění tlačítko spodní měnu, u jednotek tu jedinou vybranou
+    $('vybratMenu').addEventListener('click', e => otevriVyber(rezim === 'meny' ? 'cil' : 'zdroj', e.currentTarget));
+    $('zdrojMena').addEventListener('click', e => otevriVyber('zdroj', e.currentTarget));
+    $('cilMena').addEventListener('click', e => otevriVyber('cil', e.currentTarget));
+    hledatMenuEl.addEventListener('input', () => {
+      vykresliSeznam();
+      seznamMenEl.scrollTop = 0;
+    });
+    // klik kamkoli mimo tabulku (i na ikonku) ji jen zavře a nic dalšího neudělá
+    document.addEventListener('click', e => {
+      if (rezimyOtevrene() && !menuRezimuEl.contains(e.target)) {
+        e.stopPropagation();
+        zavriRezimy();
+      }
+      if (vyberMenyOtevreny() && !vyberMenyEl.contains(e.target)) {
+        e.stopPropagation();
+        zavriVyberMeny();
+      }
+    }, true);
+
+    const KLAVESY_OPERACI = {
+      '+': '+', '-': '-', '*': '*', '/': '/', '^': '^',
+      NumpadAdd: '+', NumpadSubtract: '-', NumpadMultiply: '*', NumpadDivide: '/',
+    };
+
+    // číslice podle polohy klávesy: česká klávesnice píše v horní řadě bez Shiftu
+    // „+ ě š č ř ž ý á í é“ a numerická klávesnice bez NumLocku šipky – i tak to má být číslo
+    function cisliceZKlavesy(e) {
+      if (/^[0-9]$/.test(e.key)) return e.key;
+      const poloha = /^(Digit|Numpad)([0-9])$/.exec(e.code);
+      if (!poloha) return null;
+      if (poloha[1] === 'Numpad' || /^[+ěščřžýáíé]$/i.test(e.key)) return poloha[2];
+      return null; // např. „(“ nebo „!“ na anglické klávesnici se Shiftem
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (rezimyOtevrene()) {
+        if (e.key === 'Escape') zavriRezimy();
+        return;
+      }
+      if (zapisOtevreny()) {
+        if (e.key === 'Escape') zavriZapis();
+        return;
+      }
+      if (vyberMenyOtevreny()) {
+        // píše se do vyhledávače; Enter vybere první nalezenou zemi
+        if (e.key === 'Escape') zavriVyberMeny();
+        else if (e.key === 'Enter') {
+          e.preventDefault();
+          const prvni = polozkyVyberu()[0];
+          if (prvni) zvolPolozku(prvni.kod);
+        }
+        return;
+      }
+      if (historieOtevrena()) {
+        // při otevřené historii klávesy nepočítají; Esc zavře tabulku, pak výběr, pak historii
+        if (e.key === 'Escape') {
+          if (potvrzeniOtevrene()) zavriPotvrzeni();
+          else if (vyberHistorie) prepniVyber();
+          else zavriHistorii();
+        }
+        return;
+      }
+      // v úlohách se píše do chatu, klávesy kalkulačky nic nedělají; Esc zavře tabulku „smazat chat“
+      if (rezim === 'ulohy') {
+        if (e.key === 'Escape' && potvrzeniOtevrene()) zavriPotvrzeni();
+        return;
+      }
+      // procenta, faktoriál a mocniny zlomky neumí
+      if (rezim === 'zlomky' && ['%', '!', '^'].includes(e.key)) return;
+      const cislice = cisliceZKlavesy(e);
+      // ve faktoriálu jen číslice, mazání a „=“
+      if (rezim === 'faktorial' && !cislice && e.code !== 'NumpadEnter' &&
+        !['Backspace', 'Escape', 'Delete', 'Enter', '='].includes(e.key)) return;
+      if (cislice) pridejCislo(cislice);
+      else if (e.key === ',' || e.key === '.' || e.code === 'NumpadDecimal') pridejCarku();
+      else if (KLAVESY_OPERACI[e.code]) { e.preventDefault(); zvolOperaci(KLAVESY_OPERACI[e.code]); }
+      else if (e.code === 'NumpadEnter') { e.preventDefault(); rovnaSe(); }
+      else if (e.key === 'Backspace') { e.preventDefault(); smazJedno(); }
+      else if (e.key === '%') procenta();
+      else if (e.key === '(') levaZavorka();
+      else if (e.key === ')') pravaZavorka();
+      else if (e.key === '!') pouzijFunkci('fakt');
+      else if (e.key === 'F9') { e.preventDefault(); zmenZnamenko(); }
+      else if (KLAVESY_OPERACI[e.key]) { e.preventDefault(); zvolOperaci(KLAVESY_OPERACI[e.key]); }
+      else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); rovnaSe(); }
+      else if (e.key === 'Escape' || e.key === 'Delete') smaz();
+    });
+
+    // ---------- start ----------
+    novyVyraz();
+    let ulozenyRezim = null;
+    try { ulozenyRezim = localStorage.getItem(REZIM_KLIC); } catch { /* nevadí */ }
+    nastavRezim(HOTOVE_REZIMY.includes(ulozenyRezim) ? ulozenyRezim : 'zakladni');
+    // jednou za návštěvu řekne, na čem se hraje
+    const NAZVY_ZARIZENI = { mobil: 'Hraješ na mobilu', tablet: 'Hraješ na tabletu', pocitac: 'Hraješ na počítači' };
+    try {
+      if (window.zarizeni && !sessionStorage.getItem('kalkulacka.zarizeni')) {
+        sessionStorage.setItem('kalkulacka.zarizeni', window.zarizeni);
+        ukazOznameni(NAZVY_ZARIZENI[window.zarizeni]);
+      }
+    } catch { /* nevadí */ }
+  </script>
+</body>
+</html>
